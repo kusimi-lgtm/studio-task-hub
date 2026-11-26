@@ -1,0 +1,1468 @@
+/* ==========================================================================
+   Studio Task Hub — Soft Plum-Indigo & Warm Peach Pastel Design
+   ========================================================================== */
+
+:root {
+  /* Light Mode (Warm Cream & Soft Plum Harmony) */
+  --bg-app: #efeae0;
+  --bg-surface: #fffdf8;
+  --bg-surface-glass: rgba(255, 253, 248, 0.9);
+  --bg-surface-alt: #f5efe4;
+  --bg-hover: #ebe3d3;
+  --border-color: rgba(46, 41, 78, 0.1);
+  --text-primary: #2d274b;
+  --text-secondary: #686189;
+  --text-muted: #938cb0;
+
+  /* Primary & Highlight Peach */
+  --accent-primary: #484170;
+  --accent-primary-text: #fffdf8;
+  --accent-primary-soft: rgba(72, 65, 112, 0.12);
+  --accent-primary-hover: #3a345c;
+
+  --peach-card-bg: #f4c892;
+  --peach-card-text: #2d274b;
+  --peach-card-btn: #3d3762;
+  --peach-card-btn-text: #fffdf8;
+
+  /* Soft Pastel Role Tints */
+  --role-studio-bg: rgba(167, 153, 255, 0.22);
+  --role-studio-text: #484170;
+  --role-studio-border: rgba(167, 153, 255, 0.4);
+
+  --role-koordinator-bg: rgba(140, 224, 180, 0.28);
+  --role-koordinator-text: #1b6543;
+  --role-koordinator-border: rgba(140, 224, 180, 0.5);
+
+  --role-admin-bg: rgba(244, 200, 146, 0.35);
+  --role-admin-text: #6e4512;
+  --role-admin-border: rgba(244, 200, 146, 0.6);
+
+  --role-ilustrator-bg: rgba(247, 155, 155, 0.3);
+  --role-ilustrator-text: #8c2832;
+  --role-ilustrator-border: rgba(247, 155, 155, 0.55);
+
+  /* Status */
+  --success: #52c48c;
+  --success-soft: rgba(82, 196, 140, 0.18);
+  --warning: #f0b265;
+  --warning-soft: rgba(240, 178, 101, 0.22);
+  --danger: #e8747c;
+  --danger-soft: rgba(232, 116, 124, 0.18);
+
+  /* Shadows & Radius */
+  --shadow-sm: 0 4px 14px rgba(45, 39, 75, 0.05);
+  --shadow-md: 0 14px 36px rgba(45, 39, 75, 0.11);
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 28px;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  /* Dark Mode (Matching Reference: Deep Plum-Indigo + Warm Peach) */
+  --bg-app: #2d284b;
+  --bg-surface: #3d3762;
+  --bg-surface-glass: rgba(61, 55, 98, 0.92);
+  --bg-surface-alt: #4b4475;
+  --bg-hover: #585087;
+  --border-color: rgba(255, 255, 255, 0.08);
+  --text-primary: #f7f4fc;
+  --text-secondary: #c5bede;
+  --text-muted: #988fb8;
+
+  --accent-primary: #f4c892;
+  --accent-primary-text: #2d274b;
+  --accent-primary-soft: rgba(244, 200, 146, 0.18);
+  --accent-primary-hover: #f7d5aa;
+
+  --peach-card-bg: #f4c892;
+  --peach-card-text: #2d274b;
+  --peach-card-btn: #3d3762;
+  --peach-card-btn-text: #f7f4fc;
+
+  --role-studio-bg: rgba(184, 168, 255, 0.2);
+  --role-studio-text: #d7ceff;
+  --role-studio-border: rgba(184, 168, 255, 0.35);
+
+  --role-koordinator-bg: rgba(140, 224, 180, 0.2);
+  --role-koordinator-text: #a5f0c8;
+  --role-koordinator-border: rgba(140, 224, 180, 0.35);
+
+  --role-admin-bg: rgba(244, 200, 146, 0.22);
+  --role-admin-text: #fadab0;
+  --role-admin-border: rgba(244, 200, 146, 0.4);
+
+  --role-ilustrator-bg: rgba(247, 155, 155, 0.22);
+  --role-ilustrator-text: #ffc2c2;
+  --role-ilustrator-border: rgba(247, 155, 155, 0.4);
+
+  --success: #8ce0b4;
+  --success-soft: rgba(140, 224, 180, 0.18);
+  --warning: #f4c892;
+  --warning-soft: rgba(244, 200, 146, 0.18);
+  --danger: #f79b9b;
+  --danger-soft: rgba(247, 155, 155, 0.2);
+
+  --shadow-sm: 0 6px 18px rgba(18, 15, 36, 0.28);
+  --shadow-md: 0 16px 40px rgba(15, 12, 32, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  line-height: 1.5;
+  transition: background-color 0.25s ease, color 0.25s ease;
+  min-height: 100vh;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Buttons & Inputs (Tactile & Pill-Shaped)
+   ========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 17px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-text);
+}
+
+.btn-primary:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+.btn-secondary {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.btn-secondary:hover {
+  background-color: var(--bg-hover);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.btn-sm {
+  padding: 7px 14px;
+  font-size: 0.81rem;
+}
+
+.btn-icon {
+  padding: 9px 12px;
+  border-radius: 14px;
+}
+
+.input, .select, .textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input:focus, .select:focus, .textarea:focus {
+  outline: none;
+  background-color: var(--bg-surface);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary-soft);
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.form-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Login Screen
+   ========================================================================== */
+
+.login-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: var(--bg-app);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 390px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 34px 28px;
+  box-shadow: var(--shadow-md);
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.login-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.login-header h1 {
+  font-size: 1.4rem;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.login-header p {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.login-error {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+.login-footer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Main App Layout (Centered Cohesive Column)
+   ========================================================================== */
+
+.app-shell {
+  min-height: 100vh;
+  padding: 18px 16px 40px;
+}
+
+.app-container {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 30px;
+  padding: 18px 18px 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.topbar {
+  background-color: transparent;
+  border: none;
+  padding: 2px 2px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  box-shadow: none;
+}
+
+.avatar-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* Hero Peach Card (Reference "$750.86 Total Bill" Box) */
+.hero-peach-card {
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  border-radius: 22px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.hero-peach-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.hero-peach-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.hero-peach-big {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 2px 0;
+}
+
+.hero-peach-sub {
+  font-size: 0.76rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.hero-peach-right {
+  text-align: right;
+  background-color: rgba(45, 39, 75, 0.08);
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+
+.hero-peach-earn {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.hero-peach-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-peach-dark {
+  background-color: var(--peach-card-btn);
+  color: var(--peach-card-btn-text);
+  border: none;
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.btn-peach-dark:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.action-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+
+.strip-title {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.action-strip-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hamburger-btn {
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 8px 11px;
+  border-radius: 14px;
+}
+
+.brand-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.brand-title {
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.brand-subtitle {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background-color: var(--bg-surface-alt);
+  color: var(--text-secondary);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--warning);
+}
+
+.sync-dot.connected {
+  background-color: var(--success);
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.user-chip-btn {
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.user-chip-btn:hover {
+  background-color: var(--bg-hover);
+  transform: translateY(-1px);
+}
+
+.main-content {
+  width: 100%;
+  flex: 1;
+}
+
+/* ==========================================================================
+   Hamburger Slide-Out Drawer
+   ========================================================================== */
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(18, 15, 36, 0.55);
+  backdrop-filter: blur(5px);
+  z-index: 55;
+  display: flex;
+}
+
+.drawer-panel {
+  width: 275px;
+  max-width: 82vw;
+  height: 100%;
+  background-color: var(--bg-surface);
+  border-right: 1px solid var(--border-color);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-md);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.drawer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.drawer-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drawer-item:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.drawer-item.active {
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+}
+
+.drawer-footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* ==========================================================================
+   Role Badges & Pastel Pills
+   ========================================================================== */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.badge-studio {
+  background-color: var(--role-studio-bg);
+  color: var(--role-studio-text);
+}
+
+.badge-koordinator {
+  background-color: var(--role-koordinator-bg);
+  color: var(--role-koordinator-text);
+}
+
+.badge-admin {
+  background-color: var(--role-admin-bg);
+  color: var(--role-admin-text);
+}
+
+.badge-ilustrator {
+  background-color: var(--role-ilustrator-bg);
+  color: var(--role-ilustrator-text);
+}
+
+.badge-routine {
+  background-color: var(--warning-soft);
+  color: var(--warning);
+}
+
+/* ==========================================================================
+   Headers, Filter Pills & Role Section Dividers
+   ========================================================================== */
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-size: 1.32rem;
+  font-weight: 800;
+}
+
+.section-subtitle {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+}
+
+.filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background-color: var(--bg-surface-alt);
+  border-radius: 999px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-pill:hover {
+  color: var(--text-primary);
+}
+
+.filter-pill.active {
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+}
+
+.filter-bar {
+  margin-bottom: 16px;
+}
+
+.role-group-block {
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: 22px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.role-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+
+.role-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Style 1: Nested Box Cards ("All Friends / Last Reminders" Reference Style)
+   ========================================================================== */
+
+.cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.task-card.is-done {
+  opacity: 0.62;
+}
+
+.task-card.is-done .task-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.task-check-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  flex: 1;
+}
+
+.task-checkbox {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted);
+  background-color: transparent;
+  cursor: pointer;
+  margin-top: 1px;
+  display: grid;
+  place-content: center;
+  transition: all 0.15s ease;
+}
+
+.task-checkbox:checked {
+  background-color: var(--success);
+  border-color: var(--success);
+}
+
+.task-checkbox:checked::after {
+  content: "✓";
+  color: #2d274b;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.task-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.task-title {
+  font-size: 0.93rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.task-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.task-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.task-meta-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   Style 2: "Kartu Ringkas / Poker" (Swipeable Receipt-Style Card)
+   ========================================================================== */
+
+.poker-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.poker-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.poker-carousel {
+  width: 100%;
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 4px 4px 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.poker-carousel.single-card {
+  justify-content: center;
+}
+
+.poker-carousel::-webkit-scrollbar {
+  height: 5px;
+}
+
+.poker-carousel::-webkit-scrollbar-thumb {
+  background-color: var(--border-color);
+  border-radius: 999px;
+}
+
+.poker-card {
+  flex: 0 0 88%;
+  max-width: 390px;
+  min-height: 430px;
+  scroll-snap-align: center;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.poker-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 2px dashed var(--border-color);
+}
+
+.poker-suit {
+  font-size: 1.15rem;
+  padding: 5px 11px;
+}
+
+.poker-role-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.poker-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.poker-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.poker-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: var(--bg-surface-alt);
+}
+
+.poker-item.is-done {
+  opacity: 0.58;
+}
+
+.poker-item.is-done .poker-item-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.poker-item-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.poker-item-sub {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.poker-card-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px dashed var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   KPI Cards & Progress Bars
+   ========================================================================== */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+}
+
+.kpi-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.kpi-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.kpi-numbers {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.progress-track {
+  width: 100%;
+  height: 9px;
+  background-color: var(--bg-surface-alt);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--peach-card-bg);
+  transition: width 0.3s ease;
+}
+
+/* ==========================================================================
+   Popover Card, Warm Peach Market Banner & Round Copy FAB
+   ========================================================================== */
+
+.popover-anchor {
+  position: relative;
+}
+
+.popover-card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 335px;
+  max-width: calc(100vw - 28px);
+  z-index: 45;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-md);
+}
+
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.92rem;
+}
+
+.quick-banner-wrap {
+  margin-bottom: 18px;
+}
+
+/* Highlight Peach Card — Inspired directly by the reference image */
+.btn-market-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 18px;
+  border-radius: var(--radius-md);
+  border: none;
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-market-banner:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.banner-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background-color: var(--peach-card-btn);
+  color: var(--peach-card-btn-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.fab-container {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 520px;
+  padding: 0 18px;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.fab-discord {
+  pointer-events: auto;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 3px solid var(--bg-surface);
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.15s ease;
+}
+
+.fab-discord:hover {
+  transform: scale(1.07);
+}
+
+.fab-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.fab-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+/* ==========================================================================
+   Market Grid & Panels
+   ========================================================================== */
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.market-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+
+.market-fields-grid .form-group {
+  margin-bottom: 4px;
+}
+
+.panorama-total-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.panel-card {
+  background-color: var(--bg-surface-alt);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  box-shadow: var(--shadow-md);
+  margin-bottom: 16px;
+}
+
+.market-card {
+  --market-color: #8b85ff;
+  --market-text: #2d274b;
+  background-color: var(--bg-surface);
+  border: 2px solid color-mix(in srgb, var(--market-color) 55%, transparent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 28px rgba(45, 39, 75, 0.16);
+  overflow: hidden;
+}
+
+.market-card-head {
+  background-color: var(--market-color);
+  color: var(--market-text);
+  padding: 14px 16px 12px;
+}
+
+.market-card-head h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.market-link-text {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: var(--market-text);
+  opacity: 0.85;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.market-link-text:hover {
+  text-decoration: underline;
+  opacity: 1;
+}
+
+.market-card .market-fields-grid {
+  padding: 14px 16px 10px;
+  background: color-mix(in srgb, var(--market-color) 7%, var(--bg-surface));
+}
+
+.market-card .input {
+  background-color: var(--bg-surface);
+  border-color: color-mix(in srgb, var(--market-color) 30%, var(--border-color));
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(18, 15, 36, 0.55);
+  backdrop-filter: blur(6px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-title {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.discord-preview {
+  font-family: var(--font-mono);
+  font-size: 0.81rem;
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  min-height: 150px;
+  margin-bottom: 14px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 32px 18px;
+  background-color: var(--bg-surface);
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.toast {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  background-color: var(--peach-card-bg);
+  color: var(--peach-card-text);
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 12px 12px 100px;
+  }
+  .cards-grid, .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .poker-card {
+    flex: 0 0 92%;
+  }
+}
+
+
+/* ==========================================================================
+   v11 — Market dinamis, sticky bar, pengaturan market, Discord modal, drawer
+   ========================================================================== */
+
+#tab-market .market-grid { margin-bottom: 4px; }
+#tab-market .panorama-total-box { margin-top: 14px; }
+
+.sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px -6px 12px;
+  padding: 8px 6px;
+  background: var(--bg-surface-glass);
+  backdrop-filter: blur(8px);
+  border-radius: 16px;
+}
+
+.market-config-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.market-config-item {
+  --market-color: #8b85ff;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-left: 6px solid var(--market-color);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.market-config-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.market-config-top strong { flex: 1; }
+
+.market-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--market-color);
+  flex-shrink: 0;
+}
+
+.market-config-fields {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 8px;
+}
+
+.color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.swatch {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 0 0 1.5px var(--border-color);
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatch.active {
+  box-shadow: 0 0 0 3px var(--text-primary);
+}
+
+.swatch-custom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  background: var(--bg-surface-alt);
+  position: relative;
+  overflow: hidden;
+}
+
+.swatch-custom input[type="color"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.btn-danger-soft {
+  background: var(--danger-soft) !important;
+  color: var(--danger) !important;
+}
+
+.discord-preview-details {
+  margin: 4px 0 12px;
+}
+
+.discord-preview-details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding: 6px 0;
+}
+
+.discord-preview-details .discord-preview {
+  margin-top: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.discord-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+}
+
+.avatar-lg {
+  width: 38px;
+  height: 38px;
+  font-size: 1rem;
+}
+
+#drawer-user-name { display: block; line-height: 1.2; margin-bottom: 3px; }

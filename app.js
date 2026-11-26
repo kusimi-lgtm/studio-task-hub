@@ -1,0 +1,1947 @@
+/* ==========================================================================
+   Studio Task Hub — Core Application Logic
+   ========================================================================== */
+
+const STORAGE_KEY = 'studio_task_hub_state_v1';
+const SESSION_KEY = 'studio_task_hub_session_v1';
+const THEME_KEY = 'studio_task_hub_theme_v1';
+const SHEETS_URL_KEY = 'studio_task_hub_sheets_url_v1';
+const VIEW_STYLE_KEY = 'studio_task_hub_view_style_v1';
+
+const DEFAULT_TEMPLATES_BY_ROLE = {
+  koordinator: `Selamat malam semua. Aku izin untuk mengirimkan timeline {{nama}} untuk hari {{tanggal}}
+
+*To-do list:*
+{{todo_numbered}}
+
+{{market_blocks}}
+
+💰Panorama earn total:
+ *{{bulan}}: \${{panorama_total}}*
+
+Catatan:
+{{catatan}}
+
+Challenge:
+{{challenge}}`,
+
+  admin: `Selamat malam semua. Berikut laporan Market & Task {{nama}} untuk hari {{tanggal}}
+
+*To-do list:*
+{{todo_numbered}}
+
+{{market_blocks}}
+
+💰Panorama earn total:
+ *{{bulan}}: \${{panorama_total}}*
+
+Catatan:
+{{catatan}}`,
+
+  ilustrator: `Selamat malam semua. Berikut update task {{nama}} untuk hari {{tanggal}}
+
+*To-do list:*
+{{todo_numbered}}
+
+Catatan:
+{{catatan}}`,
+};
+
+/* Jenis isian market: "komisi" (seperti VGen) & "toko" (seperti Etsy) */
+const MARKET_TYPES = {
+  komisi: {
+    label: 'Komisi (ada chat, seperti VGen)',
+    fields: [
+      ['newChat', 'New Chat'], ['ongoingChat', 'On Going Chat'], ['newRequest', 'New Request'],
+      ['newOrder', 'New Order'], ['onProgress', 'On Progress'], ['delivered', 'Delivered'],
+      ['completed', 'Completed'], ['earnToday', 'Earn Today ($)'], ['earnMonth', 'Earn Bulan Ini ($)'],
+    ],
+  },
+  toko: {
+    label: 'Toko (order saja, seperti Etsy)',
+    fields: [
+      ['newOrder', 'New Order'], ['onProgress', 'On Progress'], ['delivered', 'Delivered'],
+      ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['earnToday', 'Earn Today ($)'],
+      ['earnMonth', 'Earn Bulan Ini ($)'],
+    ],
+  },
+};
+
+const MARKET_COLOR_PRESETS = ['#8b85ff', '#f4a261', '#5cc8a1', '#f27d8c', '#5aa9e6', '#e9c46a', '#b07cd8', '#9aa3b5'];
+
+function getDefaultMarket() {
+  return {
+    vgen: {
+      newChat: 0, ongoingChat: 1, newRequest: 0, newOrder: 0, onProgress: 10,
+      delivered: 1, completed: 45, earnToday: 0, earnMonth: 228,
+    },
+    etsy: {
+      newOrder: 0, onProgress: 3, delivered: 2, completed: 73, cancelled: 3,
+      earnToday: 0, earnMonth: 0,
+    },
+  };
+}
+
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateIndo(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function formatMonthIndo(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('id-ID', { month: 'long' });
+}
+
+function uid(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+async function hashPassword(text) {
+  if (window.crypto && window.crypto.subtle) {
+    const data = new TextEncoder().encode(text);
+    const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return 'fnv_' + (h >>> 0).toString(16);
+}
+
+async function createDefaultState() {
+  const today = getTodayISO();
+  const hadiHash = await hashPassword('hadi123');
+  const kelvinHash = await hashPassword('kelvin123');
+  const irgiHash = await hashPassword('irgi123');
+
+  return {
+    users: [
+      { id: 'hadi', name: 'Hadi', role: 'koordinator', passwordHash: hadiHash },
+      { id: 'kelvin', name: 'Kelvin', role: 'admin', passwordHash: kelvinHash },
+      { id: 'irgi', name: 'Irgi', role: 'ilustrator', passwordHash: irgiHash },
+    ],
+    kpis: [
+      {
+        id: 'kpi_studio_1',
+        title: 'Penyelesaian Proyek Klien Bulanan',
+        role: 'studio',
+        target: 12,
+        current: 5,
+        unit: 'proyek',
+        month: today.slice(0, 7),
+      },
+      {
+        id: 'kpi_admin_1',
+        title: 'Respon Chat Klien & Update Market',
+        role: 'admin',
+        target: 30,
+        current: 14,
+        unit: 'laporan',
+        month: today.slice(0, 7),
+      },
+      {
+        id: 'kpi_ilustrator_1',
+        title: 'Final Artwork & Revisi Ilustrasi',
+        role: 'ilustrator',
+        target: 20,
+        current: 8,
+        unit: 'artwork',
+        month: today.slice(0, 7),
+      },
+      {
+        id: 'kpi_koor_1',
+        title: 'Review Kualitas & Briefing Mingguan Tim',
+        role: 'koordinator',
+        target: 4,
+        current: 2,
+        unit: 'sesi',
+        month: today.slice(0, 7),
+      },
+    ],
+    weeklyTasks: [
+      {
+        id: 'wk_1',
+        title: 'Rekap Pembayaran & Update Market VGen / Etsy',
+        desc: 'Pastikan orderan aktif dan catatan earn ter-update.',
+        role: 'admin',
+        kpiId: 'kpi_admin_1',
+        weekLabel: 'Minggu Ini',
+        done: false,
+      },
+      {
+        id: 'wk_2',
+        title: 'Selesaikan 3 Karakter Sheet Batch Bulan Ini',
+        desc: 'Lineart + base color sesuai brief klien.',
+        role: 'ilustrator',
+        kpiId: 'kpi_ilustrator_1',
+        weekLabel: 'Minggu Ini',
+        done: false,
+      },
+      {
+        id: 'wk_3',
+        title: 'Audit Workflow & Evaluasi KPI Tengah Bulan',
+        desc: 'Cek bottleneck produksi antara Admin dan Ilustrator.',
+        role: 'koordinator',
+        kpiId: 'kpi_koor_1',
+        weekLabel: 'Minggu Ini',
+        done: false,
+      },
+    ],
+    routineTemplates: [
+      {
+        id: 'rt_koor_1',
+        title: 'Cek Progres Harian Tim & Review Brief Masuk',
+        desc: 'Task rutin pagi koordinator.',
+        role: 'koordinator',
+        active: true,
+      },
+      {
+        id: 'rt_admin_1',
+        title: 'Update Client & Cek Antrian Order',
+        desc: 'Task rutin harian admin.',
+        role: 'admin',
+        active: true,
+      },
+      {
+        id: 'rt_admin_2',
+        title: 'Update Freelance & Backup File Kerja',
+        desc: 'Pastikan aset hari ini aman di folder Drive studio.',
+        role: 'admin',
+        active: true,
+      },
+    ],
+    dailyTasks: [
+      {
+        id: 'dy_init_1',
+        title: 'Finishing Sketsa Klien A (Pose 1 & 2)',
+        desc: 'Kirim preview ke folder review sebelum sore.',
+        role: 'ilustrator',
+        date: today,
+        done: false,
+        isRoutine: false,
+        weeklyId: 'wk_2',
+      },
+    ],
+    markets: getDefaultMarkets(),
+    marketByDate: {
+      [today]: getDefaultMarket(),
+    },
+    notesByDate: {
+      [today]: { catatan: '', challenge: '' },
+    },
+    discordTemplates: { ...DEFAULT_TEMPLATES_BY_ROLE },
+  };
+}
+
+function getDefaultMarkets() {
+  return [
+    { id: 'vgen', name: 'VGen', url: 'https://vgen.co/AmeiroSTD', color: '#8b85ff', type: 'komisi', icon: '🎨' },
+    { id: 'etsy', name: 'Etsy', url: 'https://minakaguragi.etsy.com/', color: '#f4a261', type: 'toko', icon: '🛍️' },
+  ];
+}
+
+function ensureStateShape(state) {
+  if (!state.marketByDate) state.marketByDate = {};
+  if (!state.notesByDate) state.notesByDate = {};
+  if (!Array.isArray(state.markets)) {
+    // Migrasi dari format lama (marketConfig: { vgen, etsy })
+    const defaults = getDefaultMarkets();
+    const old = state.marketConfig || {};
+    state.markets = defaults.map((d) => ({ ...d, ...(old[d.id] || {}) }));
+  }
+  delete state.marketConfig;
+  if (!state.discordTemplates) {
+    state.discordTemplates = { ...DEFAULT_TEMPLATES_BY_ROLE };
+  }
+  Object.keys(state.discordTemplates).forEach((role) => {
+    const tpl = state.discordTemplates[role];
+    if (typeof tpl === 'string' && tpl.includes('{{vgen_block}}') && tpl.includes('{{etsy_block}}')) {
+      state.discordTemplates[role] = tpl
+        .replace(/\{\{vgen_block\}\}\s*\{\{etsy_block\}\}/, '{{market_blocks}}');
+    }
+  });
+  return state;
+}
+
+function getMarkets() {
+  return appState.markets || [];
+}
+
+function pickTextColor(hex) {
+  const h = (hex || '#888888').replace('#', '');
+  const r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#2d274b' : '#ffffff';
+}
+
+/* ==========================================================================
+   Application State & Storage Adapter
+   ========================================================================== */
+
+let appState = null;
+let currentUser = null;
+let selectedDate = getTodayISO();
+let dailyRoleFilter = 'mine';
+let dailyStatusFilter = 'all';
+let weeklyRoleFilter = 'mine';
+let taskViewStyle = localStorage.getItem(VIEW_STYLE_KEY) || 'cards';
+let activeTab = 'daily';
+let editingContext = null;
+
+function getSheetsUrl() {
+  return localStorage.getItem(SHEETS_URL_KEY) || '';
+}
+
+function loadLocalState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    return ensureStateShape(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+}
+
+async function syncToCloudIfConfigured() {
+  saveLocalState();
+  const url = getSheetsUrl();
+  if (!url || !currentUser) return;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'saveState',
+        userId: currentUser.id,
+        role: currentUser.role,
+        state: appState,
+      }),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      showToast('Gagal sinkron ke Google Sheets: ' + (json.error || 'Unknown'));
+    }
+  } catch {
+    showToast('Offline / gagal terhubung ke Google Sheets (tersimpan lokal)');
+  }
+}
+
+async function fetchFromCloud(user) {
+  const url = getSheetsUrl();
+  if (!url) return false;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'getData',
+        userId: user.id,
+        role: user.role,
+      }),
+    });
+    const json = await res.json();
+    if (json.ok && json.state) {
+      appState = ensureStateShape({ ...appState, ...json.state });
+      saveLocalState();
+      return true;
+    }
+  } catch {
+    showToast('Tidak bisa menjangkau Google Sheets, memakai data lokal.');
+  }
+  return false;
+}
+
+/* ==========================================================================
+   Role Privacy & Permissions Helpers
+   ========================================================================== */
+
+function isKoordinator() {
+  return currentUser && currentUser.role === 'koordinator';
+}
+
+function canViewRole(targetRole) {
+  if (!currentUser) return false;
+  if (isKoordinator()) return true;
+  return targetRole !== 'koordinator';
+}
+
+function canEditTask(taskRole) {
+  if (!currentUser) return false;
+  if (isKoordinator()) return true;
+  if (currentUser.role === 'admin') {
+    return taskRole === 'admin' || taskRole === 'ilustrator';
+  }
+  return taskRole === currentUser.role;
+}
+
+function canAccessMarket() {
+  return currentUser && (currentUser.role === 'koordinator' || currentUser.role === 'admin');
+}
+
+function roleLabel(role) {
+  const map = {
+    koordinator: 'Koordinator (Hadi)',
+    admin: 'Admin (Kelvin)',
+    ilustrator: 'Ilustrator (Irgi)',
+    studio: 'Studio',
+  };
+  return map[role] || role;
+}
+
+function roleShortLabel(role) {
+  const map = {
+    koordinator: 'Koordinator',
+    admin: 'Admin',
+    ilustrator: 'Ilustrator',
+    studio: 'Studio',
+  };
+  return map[role] || role;
+}
+
+function roleSuit(role) {
+  const map = {
+    koordinator: '♠',
+    admin: '♦',
+    ilustrator: '♥',
+    studio: '✦',
+  };
+  return map[role] || '✦';
+}
+
+/* ==========================================================================
+   Daily Routine Auto-Generator
+   ========================================================================== */
+
+function generateRoutinesForDate(dateISO, silent = true) {
+  if (!appState || !appState.routineTemplates) return 0;
+  let added = 0;
+
+  appState.routineTemplates.forEach((tpl) => {
+    if (!tpl.active) return;
+    if (!isKoordinator() && tpl.role === 'koordinator') return;
+
+    const alreadyExists = appState.dailyTasks.some(
+      (t) => t.date === dateISO && t.routineId === tpl.id
+    );
+
+    if (!alreadyExists) {
+      appState.dailyTasks.push({
+        id: uid('dy'),
+        title: tpl.title,
+        desc: tpl.desc || '',
+        role: tpl.role,
+        date: dateISO,
+        done: false,
+        isRoutine: true,
+        routineId: tpl.id,
+      });
+      added++;
+    }
+  });
+
+  if (added > 0) {
+    syncToCloudIfConfigured();
+    if (!silent) showToast(`${added} task rutin harian ditambahkan`);
+  } else if (!silent) {
+    showToast('Semua task rutin hari ini sudah ada.');
+  }
+  return added;
+}
+
+/* ==========================================================================
+   Theme, Drawer & View Style Management
+   ========================================================================== */
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem(THEME_KEY, theme);
+  const label = theme === 'dark' ? '☀️ Mode Terang' : '🌙 Mode Gelap';
+  const btn = document.getElementById('theme-toggle-btn');
+  const loginBtn = document.getElementById('login-theme-toggle');
+  if (btn) btn.textContent = label;
+  if (loginBtn) loginBtn.textContent = label;
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+function setViewStyle(style) {
+  taskViewStyle = style;
+  localStorage.setItem(VIEW_STYLE_KEY, style);
+  document.getElementById('style-cards-btn').classList.toggle('active', style === 'cards');
+  document.getElementById('style-poker-btn').classList.toggle('active', style === 'poker');
+  renderDailyTasks();
+}
+
+function openDrawer() {
+  document.getElementById('drawer-backdrop').classList.remove('hidden');
+}
+
+function closeDrawer() {
+  document.getElementById('drawer-backdrop').classList.add('hidden');
+}
+
+function switchTab(tabName) {
+  activeTab = tabName;
+  document.querySelectorAll('.drawer-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+  document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+  if (tabName === 'market') renderMarketAndNotes();
+  closeDrawer();
+}
+
+/* ==========================================================================
+   Toast Notification
+   ========================================================================== */
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+}
+
+/* ==========================================================================
+   Rendering Functions
+   ========================================================================== */
+
+function updateHeaderUI() {
+  document.getElementById('today-date-label').textContent = formatDateIndo(getTodayISO());
+  document.getElementById('current-user-name').textContent = currentUser.name;
+  document.getElementById('drawer-user-name').textContent = currentUser.name;
+  document.getElementById('drawer-user-avatar').textContent = currentUser.name.charAt(0).toUpperCase();
+  const drawerRole = document.getElementById('drawer-user-role');
+  drawerRole.textContent = roleShortLabel(currentUser.role);
+  drawerRole.className = `badge badge-${currentUser.role}`;
+  const avatarEl = document.getElementById('current-user-avatar');
+  if (avatarEl) avatarEl.textContent = currentUser.name.charAt(0).toUpperCase();
+  const badge = document.getElementById('current-user-role-badge');
+  badge.textContent = roleShortLabel(currentUser.role);
+  badge.className = `badge badge-${currentUser.role}`;
+
+  const themeBtn = document.getElementById('theme-toggle-btn');
+  if (themeBtn) {
+    const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+    themeBtn.textContent = isDark ? '☀️ Mode Terang' : '🌙 Mode Gelap';
+  }
+
+  document.getElementById('style-cards-btn').classList.toggle('active', taskViewStyle === 'cards');
+  document.getElementById('style-poker-btn').classList.toggle('active', taskViewStyle === 'poker');
+
+  // Market button only for Admin & Koordinator; Ilustrator uses Notes modal button next to it
+  const marketBtn = document.getElementById('open-market-quick-btn');
+  if (marketBtn) {
+    marketBtn.classList.toggle('hidden', !canAccessMarket());
+  }
+  const drawerMarketBtn = document.getElementById('drawer-market-btn');
+  if (drawerMarketBtn) {
+    drawerMarketBtn.classList.toggle('hidden', !canAccessMarket());
+  }
+  const heroActions = document.getElementById('hero-peach-actions');
+  if (heroActions) {
+    heroActions.style.gridTemplateColumns = canAccessMarket() ? '1fr 1fr' : '1fr';
+  }
+  const heroMarketBox = document.getElementById('hero-market-summary');
+  if (heroMarketBox) {
+    heroMarketBox.classList.toggle('hidden', !canAccessMarket());
+  }
+  document.getElementById('market-platforms-section').classList.toggle('hidden', !canAccessMarket());
+
+  document.getElementById('add-kpi-btn').classList.toggle('hidden', !isKoordinator());
+  document.getElementById('add-routine-btn').classList.toggle('hidden', !isKoordinator());
+  document.getElementById('users-manager-panel').classList.toggle('hidden', !isKoordinator());
+}
+
+function renderRoleFilterPills(containerId, activeFilter, onSelect) {
+  const container = document.getElementById(containerId);
+  const options = [
+    { key: 'mine', label: 'Task Saya' },
+    {
+      key: 'all',
+      label: isKoordinator() ? 'Semua Tim' : 'Saya + Tim',
+    },
+  ];
+
+  container.innerHTML = '';
+  options.forEach((opt) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-pill ${activeFilter === opt.key ? 'active' : ''}`;
+    btn.textContent = opt.label;
+    btn.addEventListener('click', () => onSelect(opt.key));
+    container.appendChild(btn);
+  });
+}
+
+function getOrderedRolesForDisplay(filterKey) {
+  if (filterKey === 'mine') {
+    return [currentUser.role];
+  }
+  const base = isKoordinator()
+    ? ['koordinator', 'admin', 'ilustrator']
+    : ['admin', 'ilustrator'];
+
+  return [currentUser.role, ...base.filter((r) => r !== currentUser.role)];
+}
+
+function renderDailyTasks() {
+  renderRoleFilterPills('daily-role-filters', dailyRoleFilter, (key) => {
+    dailyRoleFilter = key;
+    renderDailyTasks();
+  });
+
+  const viewport = document.getElementById('daily-tasks-viewport');
+  const visibleToday = appState.dailyTasks.filter(
+    (t) => t.date === selectedDate && canViewRole(t.role)
+  );
+  const doneCount = visibleToday.filter((t) => t.done).length;
+  const ratioEl = document.getElementById('hero-task-ratio');
+  if (ratioEl) ratioEl.textContent = `${doneCount} / ${visibleToday.length}`;
+  document.getElementById('daily-summary-text').textContent =
+    `${formatDateIndo(selectedDate)}`;
+
+  const m = getMarketForDate(selectedDate);
+  const heroEarn = document.getElementById('hero-panorama-earn');
+  if (heroEarn) {
+    heroEarn.textContent = formatMoney(getPanoramaTotal(m));
+  }
+
+  const rolesToShow = getOrderedRolesForDisplay(dailyRoleFilter);
+
+  const filterStatus = (t) => {
+    if (t.date !== selectedDate) return false;
+    if (dailyStatusFilter === 'todo' && t.done) return false;
+    if (dailyStatusFilter === 'done' && !t.done) return false;
+    return true;
+  };
+
+  if (taskViewStyle === 'poker') {
+    renderDailyPokerStyle(viewport, rolesToShow, filterStatus);
+  } else {
+    renderDailyCardsStyle(viewport, rolesToShow, filterStatus);
+  }
+}
+
+function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
+  viewport.innerHTML = '';
+  let totalRendered = 0;
+
+  rolesToShow.forEach((role) => {
+    const tasks = appState.dailyTasks.filter((t) => t.role === role && filterStatus(t));
+    if (tasks.length === 0 && rolesToShow.length > 1) return;
+    totalRendered += tasks.length;
+
+    const block = document.createElement('div');
+    block.className = 'role-group-block';
+
+    const editable = canEditTask(role);
+    const doneNum = tasks.filter((t) => t.done).length;
+
+    block.innerHTML = `
+      <div class="role-group-header">
+        <div class="role-group-title">
+          <span class="badge badge-${role}">${roleLabel(role)}</span>
+          <span style="font-size:0.82rem; color: var(--text-secondary); font-weight:600;">
+            ${doneNum}/${tasks.length} selesai
+          </span>
+        </div>
+        ${!editable ? '<span style="font-size:0.76rem; color:var(--text-muted);">👁️ Hanya Lihat</span>' : ''}
+      </div>
+      <div class="cards-grid"></div>
+    `;
+
+    const grid = block.querySelector('.cards-grid');
+    if (tasks.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <p style="font-weight: 600;">Belum ada task untuk tanggal ini</p>
+        </div>`;
+    } else {
+      tasks.forEach((task) => {
+        const card = document.createElement('div');
+        card.className = `task-card role-${task.role} ${task.done ? 'is-done' : ''}`;
+        card.innerHTML = `
+          <div class="task-card-top">
+            <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
+              <input type="checkbox" class="task-checkbox" ${task.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
+              <div>
+                <div class="task-title">${escapeHTML(task.title)}</div>
+                ${task.desc ? `<div class="task-desc">${escapeHTML(task.desc)}</div>` : ''}
+              </div>
+            </label>
+          </div>
+          <div class="task-card-meta">
+            <div class="task-meta-left">
+              ${task.isRoutine ? '<span class="badge badge-routine">🔄 Rutin</span>' : '<span class="badge badge-studio">📌 Task</span>'}
+            </div>
+            ${
+              editable
+                ? `<div class="task-actions">
+                     <button class="btn btn-secondary btn-sm edit-daily-btn" type="button">Edit</button>
+                     <button class="btn btn-ghost btn-sm delete-daily-btn" type="button">Hapus</button>
+                   </div>`
+                : ''
+            }
+          </div>
+        `;
+
+        const checkbox = card.querySelector('.task-checkbox');
+        checkbox.addEventListener('change', () => {
+          task.done = checkbox.checked;
+          syncToCloudIfConfigured();
+          renderDailyTasks();
+        });
+
+        if (editable) {
+          card.querySelector('.edit-daily-btn').addEventListener('click', () => openDailyModal(task));
+          card.querySelector('.delete-daily-btn').addEventListener('click', () => {
+            appState.dailyTasks = appState.dailyTasks.filter((t) => t.id !== task.id);
+            syncToCloudIfConfigured();
+            renderDailyTasks();
+            showToast('Task harian dihapus');
+          });
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    viewport.appendChild(block);
+  });
+
+  if (totalRendered === 0 && rolesToShow.length > 1) {
+    viewport.innerHTML = `
+      <div class="empty-state">
+        <p style="font-weight: 600; margin-bottom: 4px;">Belum ada task untuk filter ini</p>
+        <p style="font-size: 0.82rem;">Klik "+ Tambah Task" atau ambil dari menu Task Mingguan.</p>
+      </div>`;
+  }
+}
+
+function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
+  viewport.innerHTML = '';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'poker-wrapper';
+
+  const carousel = document.createElement('div');
+  carousel.className = `poker-carousel ${rolesToShow.length === 1 ? 'single-card' : ''}`;
+
+  if (rolesToShow.length > 1) {
+    const navBar = document.createElement('div');
+    navBar.className = 'poker-nav-bar';
+    navBar.innerHTML = `<span class="section-subtitle">👈 Geser kartu untuk pindah antara ${rolesToShow.map(roleShortLabel).join(' & ')} 👉</span>`;
+    wrapper.appendChild(navBar);
+  }
+
+  rolesToShow.forEach((role) => {
+    const tasks = appState.dailyTasks.filter((t) => t.role === role && filterStatus(t));
+    const editable = canEditTask(role);
+    const doneNum = tasks.filter((t) => t.done).length;
+
+    const card = document.createElement('div');
+    card.className = `poker-card role-${role}`;
+    card.innerHTML = `
+      <div class="poker-card-header">
+        <div>
+          <div class="poker-role-name">${roleLabel(role)}</div>
+          <div class="poker-count">${doneNum} dari ${tasks.length} selesai ${!editable ? '• 👁️ Hanya Lihat' : ''}</div>
+        </div>
+        <span class="poker-suit badge badge-${role}">${roleSuit(role)}</span>
+      </div>
+      <div class="poker-checklist"></div>
+      <div class="poker-card-footer">
+        <span>${formatDateIndo(selectedDate)}</span>
+        ${editable ? `<button type="button" class="btn btn-secondary btn-sm poker-add-btn">+ Task</button>` : ''}
+      </div>
+    `;
+
+    const listEl = card.querySelector('.poker-checklist');
+    if (tasks.length === 0) {
+      listEl.innerHTML = `<div class="empty-state" style="margin:auto 0; padding:24px 12px;">Belum ada task.</div>`;
+    } else {
+      tasks.forEach((task) => {
+        const row = document.createElement('div');
+        row.className = `poker-item ${task.done ? 'is-done' : ''}`;
+        row.innerHTML = `
+          <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
+            <input type="checkbox" class="task-checkbox" ${task.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
+            <div>
+              <div class="poker-item-title">${escapeHTML(task.title)}</div>
+              ${task.desc ? `<div class="poker-item-sub">${escapeHTML(task.desc)}</div>` : ''}
+            </div>
+          </label>
+          ${
+            editable
+              ? `<button type="button" class="btn btn-ghost btn-sm poker-edit-btn" style="padding:4px 8px;" title="Edit">✏️</button>`
+              : ''
+          }
+        `;
+
+        const cb = row.querySelector('.task-checkbox');
+        cb.addEventListener('change', () => {
+          task.done = cb.checked;
+          syncToCloudIfConfigured();
+          renderDailyTasks();
+        });
+
+        if (editable) {
+          row.querySelector('.poker-edit-btn').addEventListener('click', () => openDailyModal(task));
+        }
+        listEl.appendChild(row);
+      });
+    }
+
+    if (editable) {
+      card.querySelector('.poker-add-btn').addEventListener('click', () => openDailyModal(null, role));
+    }
+
+    carousel.appendChild(card);
+  });
+
+  wrapper.appendChild(carousel);
+  viewport.appendChild(wrapper);
+}
+
+function renderWeeklyTasks() {
+  renderRoleFilterPills('weekly-role-filters', weeklyRoleFilter, (key) => {
+    weeklyRoleFilter = key;
+    renderWeeklyTasks();
+  });
+
+  const viewport = document.getElementById('weekly-tasks-viewport');
+  const rolesToShow = getOrderedRolesForDisplay(weeklyRoleFilter);
+
+  viewport.innerHTML = '';
+  let totalRendered = 0;
+
+  rolesToShow.forEach((role) => {
+    const tasks = appState.weeklyTasks.filter((t) => t.role === role);
+    if (tasks.length === 0 && rolesToShow.length > 1) return;
+    totalRendered += tasks.length;
+
+    const block = document.createElement('div');
+    block.className = 'role-group-block';
+    const editable = canEditTask(role);
+
+    block.innerHTML = `
+      <div class="role-group-header">
+        <div class="role-group-title">
+          <span class="badge badge-${role}">${roleLabel(role)}</span>
+        </div>
+        ${!editable ? '<span style="font-size:0.76rem; color:var(--text-muted);">👁️ Hanya Lihat</span>' : ''}
+      </div>
+      <div class="cards-grid"></div>
+    `;
+
+    const grid = block.querySelector('.cards-grid');
+    if (tasks.length === 0) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Belum ada task mingguan.</div>`;
+    } else {
+      tasks.forEach((task) => {
+        const linkedKpi = appState.kpis.find((k) => k.id === task.kpiId);
+        const card = document.createElement('div');
+        card.className = `task-card role-${task.role} ${task.done ? 'is-done' : ''}`;
+        card.innerHTML = `
+          <div class="task-card-top">
+            <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
+              <input type="checkbox" class="task-checkbox" ${task.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
+              <div>
+                <div class="task-title">${escapeHTML(task.title)}</div>
+                ${task.desc ? `<div class="task-desc">${escapeHTML(task.desc)}</div>` : ''}
+              </div>
+            </label>
+          </div>
+          <div class="task-card-meta">
+            <div class="task-meta-left">
+              ${linkedKpi ? `<span class="badge badge-studio">🎯 ${escapeHTML(linkedKpi.title.slice(0, 22))}</span>` : ''}
+            </div>
+            ${
+              editable
+                ? `<div class="task-actions">
+                     <button class="btn btn-primary btn-sm push-today-btn" type="button">+ Ke Hari Ini</button>
+                     <button class="btn btn-secondary btn-sm edit-weekly-btn" type="button">Edit</button>
+                     <button class="btn btn-ghost btn-sm delete-weekly-btn" type="button">Hapus</button>
+                   </div>`
+                : ''
+            }
+          </div>
+        `;
+
+        const checkbox = card.querySelector('.task-checkbox');
+        checkbox.addEventListener('change', () => {
+          task.done = checkbox.checked;
+          syncToCloudIfConfigured();
+          renderWeeklyTasks();
+        });
+
+        if (editable) {
+          card.querySelector('.push-today-btn').addEventListener('click', () => {
+            appState.dailyTasks.push({
+              id: uid('dy'),
+              title: task.title,
+              desc: task.desc || '',
+              role: task.role,
+              date: selectedDate,
+              done: false,
+              isRoutine: false,
+              weeklyId: task.id,
+            });
+            syncToCloudIfConfigured();
+            showToast(`Masuk ke Task Harian (${selectedDate})`);
+          });
+          card.querySelector('.edit-weekly-btn').addEventListener('click', () => openWeeklyModal(task));
+          card.querySelector('.delete-weekly-btn').addEventListener('click', () => {
+            appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== task.id);
+            syncToCloudIfConfigured();
+            renderWeeklyTasks();
+            showToast('Task mingguan dihapus');
+          });
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    viewport.appendChild(block);
+  });
+
+  if (totalRendered === 0 && rolesToShow.length > 1) {
+    viewport.innerHTML = `<div class="empty-state">Belum ada task mingguan untuk filter ini.</div>`;
+  }
+}
+
+function renderKPIs() {
+  const container = document.getElementById('kpi-cards-container');
+  const kpis = appState.kpis.filter((k) => canViewRole(k.role));
+
+  if (kpis.length === 0) {
+    container.innerHTML = `<div class="empty-state">Belum ada data KPI.</div>`;
+    return;
+  }
+
+  container.innerHTML = '';
+  kpis.forEach((kpi) => {
+    const pct = Math.min(100, Math.round((kpi.current / Math.max(1, kpi.target)) * 100));
+    const canEditProgress = isKoordinator() || canEditTask(kpi.role);
+    const card = document.createElement('div');
+    card.className = 'kpi-card';
+    card.innerHTML = `
+      <div class="kpi-header">
+        <div>
+          <span class="badge badge-${kpi.role}" style="margin-bottom: 6px;">${roleShortLabel(kpi.role)}</span>
+          <div class="kpi-title">${escapeHTML(kpi.title)}</div>
+        </div>
+        ${
+          isKoordinator()
+            ? `<div style="display:flex; gap:4px;">
+                 <button class="btn btn-secondary btn-sm edit-kpi-btn" type="button">Edit</button>
+                 <button class="btn btn-ghost btn-sm delete-kpi-btn" type="button">Hapus</button>
+               </div>`
+            : ''
+        }
+      </div>
+      <div class="kpi-numbers">
+        <span>${kpi.current} / ${kpi.target} ${escapeHTML(kpi.unit)}</span>
+        <span>${pct}%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width: ${pct}%;"></div>
+      </div>
+      <div style="display:flex; gap:6px; justify-content: space-between; flex-wrap:wrap; margin-top:4px;">
+        <button class="btn btn-secondary btn-sm create-task-kpi-btn" type="button">+ Buat Task</button>
+        ${
+          canEditProgress
+            ? `<div style="display:flex; gap:6px;">
+                 <button class="btn btn-secondary btn-sm dec-kpi-btn" type="button">-1</button>
+                 <button class="btn btn-primary btn-sm inc-kpi-btn" type="button">+1 Progres</button>
+               </div>`
+            : ''
+        }
+      </div>
+    `;
+
+    card.querySelector('.create-task-kpi-btn').addEventListener('click', () => {
+      const targetRole = kpi.role === 'studio' ? currentUser.role : kpi.role;
+      openWeeklyModal(null, targetRole, kpi.id);
+    });
+
+    if (canEditProgress) {
+      card.querySelector('.inc-kpi-btn').addEventListener('click', () => {
+        kpi.current = Math.min(kpi.target * 2, Number(kpi.current) + 1);
+        syncToCloudIfConfigured();
+        renderKPIs();
+      });
+      card.querySelector('.dec-kpi-btn').addEventListener('click', () => {
+        kpi.current = Math.max(0, Number(kpi.current) - 1);
+        syncToCloudIfConfigured();
+        renderKPIs();
+      });
+    }
+
+    if (isKoordinator()) {
+      card.querySelector('.edit-kpi-btn').addEventListener('click', () => openKPIModal(kpi));
+      card.querySelector('.delete-kpi-btn').addEventListener('click', () => {
+        appState.kpis = appState.kpis.filter((k) => k.id !== kpi.id);
+        syncToCloudIfConfigured();
+        renderKPIs();
+        showToast('KPI dihapus');
+      });
+    }
+
+    container.appendChild(card);
+  });
+}
+
+/* ==========================================================================
+   Market (VGen & Etsy) & Daily Notes/Challenge
+   ========================================================================== */
+
+function emptyMarketData(type) {
+  const obj = {};
+  (MARKET_TYPES[type] || MARKET_TYPES.toko).fields.forEach(([key]) => { obj[key] = 0; });
+  return obj;
+}
+
+function getMarketForDate(dateISO) {
+  let base = appState.marketByDate[dateISO];
+  if (!base) {
+    // Ambil dari tanggal terakhir supaya angka total tidak diketik ulang
+    const dates = Object.keys(appState.marketByDate).filter((d) => d < dateISO).sort().reverse();
+    const fallback = dates.length ? dates[0] : Object.keys(appState.marketByDate).sort().reverse()[0];
+    base = fallback ? JSON.parse(JSON.stringify(appState.marketByDate[fallback])) : {};
+    Object.values(base).forEach((m) => { if (m) m.earnToday = 0; });
+  }
+  const result = {};
+  getMarkets().forEach((mk) => {
+    result[mk.id] = { ...emptyMarketData(mk.type), ...(base[mk.id] || {}) };
+  });
+  return result;
+}
+
+function getNotesForDate(dateISO) {
+  return appState.notesByDate[dateISO] || { catatan: '', challenge: '' };
+}
+
+function getPanoramaTotal(data) {
+  return getMarkets().reduce((sum, mk) => sum + Number((data[mk.id] || {}).earnMonth || 0), 0);
+}
+
+function formatMoney(n) {
+  return `$${Math.round(Number(n || 0) * 100) / 100}`;
+}
+
+function updatePanoramaTotalDisplay() {
+  let total = 0;
+  document.querySelectorAll('#market-cards-container input[data-field="earnMonth"]').forEach((inp) => {
+    total += Number(inp.value || 0);
+  });
+  document.getElementById('panorama-total-display').textContent = formatMoney(total);
+}
+
+function renderMarketAndNotes() {
+  document.getElementById('market-date-subtitle').textContent =
+    `Tanggal: ${formatDateIndo(selectedDate)} (otomatis masuk ke Laporan Discord)`;
+
+  const data = getMarketForDate(selectedDate);
+  const container = document.getElementById('market-cards-container');
+  container.innerHTML = '';
+  const markets = getMarkets();
+  if (markets.length === 0) {
+    container.innerHTML = '<div class="empty-state">Belum ada market. Tambahkan di ⚙️ Pengaturan.</div>';
+  }
+  markets.forEach((mk) => {
+    const type = MARKET_TYPES[mk.type] || MARKET_TYPES.toko;
+    const values = data[mk.id];
+    const card = document.createElement('div');
+    card.className = 'market-card';
+    card.style.setProperty('--market-color', mk.color || '#8b85ff');
+    card.style.setProperty('--market-text', pickTextColor(mk.color));
+    card.innerHTML = `
+      <div class="market-card-head">
+        <h3>${escapeHTML(mk.icon || '🛒')} ${escapeHTML(mk.name)}</h3>
+        ${mk.url ? `<a href="${escapeHTML(mk.url)}" target="_blank" rel="noopener" class="market-link-text">${escapeHTML(mk.url)}</a>` : ''}
+      </div>
+      <div class="market-fields-grid">
+        ${type.fields.map(([key, label]) => `
+          <div class="form-group">
+            <label class="form-label">${label}</label>
+            <input type="number" min="0" ${key.startsWith('earn') ? 'step="0.01"' : ''} class="input"
+              data-market="${mk.id}" data-field="${key}" value="${values[key] ?? 0}" />
+          </div>`).join('')}
+      </div>`;
+    container.appendChild(card);
+  });
+  container.querySelectorAll('input[data-field="earnMonth"]').forEach((inp) => {
+    inp.addEventListener('input', updatePanoramaTotalDisplay);
+  });
+  updatePanoramaTotalDisplay();
+
+  const notes = getNotesForDate(selectedDate);
+  document.getElementById('daily-notes-input').value = notes.catatan || '';
+  document.getElementById('daily-challenge-input').value = notes.challenge || '';
+}
+
+function saveMarket() {
+  if (!canAccessMarket()) return;
+  const data = {};
+  getMarkets().forEach((mk) => { data[mk.id] = emptyMarketData(mk.type); });
+  document.querySelectorAll('#market-cards-container input[data-market]').forEach((inp) => {
+    const id = inp.dataset.market;
+    if (data[id]) data[id][inp.dataset.field] = Number(inp.value || 0);
+  });
+  appState.marketByDate[selectedDate] = data;
+  syncToCloudIfConfigured();
+  renderDailyTasks();
+  showToast('Data Market tersimpan! 💾');
+}
+
+function saveNotes() {
+  appState.notesByDate[selectedDate] = {
+    catatan: document.getElementById('daily-notes-input').value,
+    challenge: document.getElementById('daily-challenge-input').value,
+  };
+  syncToCloudIfConfigured();
+}
+
+/* ---------- Pengaturan Market (nama, link, jenis, warna) ---------- */
+let marketConfigDraft = [];
+
+function renderMarketConfigList() {
+  const list = document.getElementById('market-config-list');
+  list.innerHTML = '';
+  if (marketConfigDraft.length === 0) {
+    list.innerHTML = '<div class="empty-state">Belum ada market. Klik "+ Tambah Market".</div>';
+  }
+  marketConfigDraft.forEach((mk, idx) => {
+    const row = document.createElement('div');
+    row.className = 'market-config-item';
+    row.style.setProperty('--market-color', mk.color);
+    row.innerHTML = `
+      <div class="market-config-top">
+        <span class="market-color-dot"></span>
+        <strong>${escapeHTML(mk.name || 'Market baru')}</strong>
+        <button type="button" class="btn btn-ghost btn-sm del-market-btn">Hapus</button>
+      </div>
+      <div class="market-config-fields">
+        <div class="form-group" style="grid-column: span 1;"><label class="form-label">Ikon</label><input class="input cfg-icon" maxlength="4" value="${escapeHTML(mk.icon || '')}" placeholder="🛒" /></div>
+        <div class="form-group" style="grid-column: span 3;"><label class="form-label">Nama Market</label><input class="input cfg-name" value="${escapeHTML(mk.name)}" placeholder="Contoh: Ko-fi" /></div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Link Market</label><input class="input cfg-url" type="url" value="${escapeHTML(mk.url)}" placeholder="https://..." /></div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Jenis Isian</label>
+          <select class="select input cfg-type">
+            ${Object.entries(MARKET_TYPES).map(([k, t]) => `<option value="${k}" ${mk.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="grid-column: 1 / -1; margin-bottom:0;"><label class="form-label">Warna Card</label>
+          <div class="color-swatches">
+            ${MARKET_COLOR_PRESETS.map((c) => `<button type="button" class="swatch ${c.toLowerCase() === (mk.color || '').toLowerCase() ? 'active' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+            <label class="swatch swatch-custom" title="Warna lain"><input type="color" class="cfg-color" value="${mk.color || '#8b85ff'}" />🎨</label>
+          </div>
+        </div>
+      </div>`;
+    const sync = () => {
+      mk.icon = row.querySelector('.cfg-icon').value.trim();
+      mk.name = row.querySelector('.cfg-name').value;
+      mk.url = row.querySelector('.cfg-url').value.trim();
+      mk.type = row.querySelector('.cfg-type').value;
+    };
+    row.querySelectorAll('input:not(.cfg-color), select').forEach((el) => el.addEventListener('input', () => {
+      sync();
+      row.querySelector('.market-config-top strong').textContent = mk.name || 'Market baru';
+    }));
+    const setColor = (c) => {
+      sync();
+      mk.color = c;
+      row.style.setProperty('--market-color', c);
+      row.querySelectorAll('.swatch').forEach((sw) => sw.classList.toggle('active', sw.dataset.color === c));
+      row.querySelector('.cfg-color').value = c;
+    };
+    row.querySelectorAll('.swatch[data-color]').forEach((sw) => sw.addEventListener('click', () => setColor(sw.dataset.color)));
+    row.querySelector('.cfg-color').addEventListener('input', (e) => setColor(e.target.value));
+    row.querySelector('.del-market-btn').addEventListener('click', () => {
+      sync();
+      if (!confirmInline(row, `Hapus market "${mk.name}"? Data harian lama tetap tersimpan.`)) return;
+      marketConfigDraft.splice(idx, 1);
+      renderMarketConfigList();
+    });
+    list.appendChild(row);
+  });
+}
+
+// Konfirmasi tanpa dialog browser: klik "Hapus" dua kali
+function confirmInline(row, msg) {
+  if (row.dataset.confirm === '1') return true;
+  row.dataset.confirm = '1';
+  const btn = row.querySelector('.del-market-btn');
+  btn.textContent = 'Yakin? Klik lagi';
+  btn.classList.add('btn-danger-soft');
+  showToast(msg);
+  setTimeout(() => {
+    if (row.isConnected) {
+      row.dataset.confirm = '';
+      btn.textContent = 'Hapus';
+      btn.classList.remove('btn-danger-soft');
+    }
+  }, 3500);
+  return false;
+}
+
+function saveMarketConfig() {
+  const cleaned = marketConfigDraft
+    .map((mk) => ({ ...mk, name: (mk.name || '').trim() }))
+    .filter((mk) => mk.name);
+  appState.markets = cleaned;
+  marketConfigDraft = JSON.parse(JSON.stringify(cleaned));
+  syncToCloudIfConfigured();
+  renderMarketConfigList();
+  renderMarketAndNotes();
+  renderDailyTasks();
+  showToast('Pengaturan Market disimpan! 🎨');
+}
+
+function renderRoutinesAndSettings() {
+  const container = document.getElementById('routine-cards-container');
+  const routines = appState.routineTemplates.filter((r) => canViewRole(r.role));
+
+  container.innerHTML = '';
+  if (routines.length === 0) {
+    container.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Belum ada template task rutin.</div>`;
+  } else {
+    routines.forEach((rt) => {
+      const card = document.createElement('div');
+      card.className = `task-card role-${rt.role}`;
+      card.innerHTML = `
+        <div>
+          <div class="task-title">${escapeHTML(rt.title)}</div>
+          ${rt.desc ? `<div class="task-desc">${escapeHTML(rt.desc)}</div>` : ''}
+        </div>
+        <div class="task-card-meta">
+          <div class="task-meta-left">
+            <span class="badge badge-${rt.role}">${roleShortLabel(rt.role)}</span>
+            <span class="badge badge-routine">${rt.active ? 'Aktif' : 'Nonaktif'}</span>
+          </div>
+          ${
+            isKoordinator()
+              ? `<div class="task-actions">
+                   <button class="btn btn-secondary btn-sm toggle-rt-btn" type="button">${rt.active ? 'Jeda' : 'Aktifkan'}</button>
+                   <button class="btn btn-ghost btn-sm delete-rt-btn" type="button">Hapus</button>
+                 </div>`
+              : ''
+          }
+        </div>
+      `;
+
+      if (isKoordinator()) {
+        card.querySelector('.toggle-rt-btn').addEventListener('click', () => {
+          rt.active = !rt.active;
+          syncToCloudIfConfigured();
+          renderRoutinesAndSettings();
+        });
+        card.querySelector('.delete-rt-btn').addEventListener('click', () => {
+          appState.routineTemplates = appState.routineTemplates.filter((r) => r.id !== rt.id);
+          syncToCloudIfConfigured();
+          renderRoutinesAndSettings();
+        });
+      }
+
+      container.appendChild(card);
+    });
+  }
+
+  document.getElementById('sheets-url-input').value = getSheetsUrl();
+
+  // Pengaturan Market
+  document.getElementById('market-settings-panel').classList.toggle('hidden', !canAccessMarket());
+  if (canAccessMarket()) {
+    marketConfigDraft = JSON.parse(JSON.stringify(getMarkets()));
+    renderMarketConfigList();
+  }
+
+  if (isKoordinator()) {
+    const usersList = document.getElementById('users-password-list');
+    usersList.innerHTML = '';
+    appState.users.forEach((u) => {
+      const card = document.createElement('div');
+      card.className = `task-card role-${u.role}`;
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div class="task-title">${escapeHTML(u.name)}</div>
+            <div class="task-desc">ID: <code>${escapeHTML(u.id)}</code></div>
+          </div>
+          <span class="badge badge-${u.role}">${roleShortLabel(u.role)}</span>
+        </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <input type="password" class="input new-pass-input" placeholder="Password baru..." />
+          <button type="button" class="btn btn-primary btn-sm save-pass-btn">Ubah</button>
+        </div>
+      `;
+      card.querySelector('.save-pass-btn').addEventListener('click', async () => {
+        const val = card.querySelector('.new-pass-input').value.trim();
+        if (val.length < 4) {
+          showToast('Password minimal 4 karakter');
+          return;
+        }
+        u.passwordHash = await hashPassword(val);
+        card.querySelector('.new-pass-input').value = '';
+        await syncToCloudIfConfigured();
+        showToast(`Password ${u.name} berhasil diperbarui`);
+      });
+      usersList.appendChild(card);
+    });
+  }
+}
+
+function renderAll() {
+  updateHeaderUI();
+  renderDailyTasks();
+  renderWeeklyTasks();
+  renderKPIs();
+  renderMarketAndNotes();
+  renderRoutinesAndSettings();
+}
+
+/* ==========================================================================
+   Modals (Add / Edit Entities)
+   ========================================================================== */
+
+function openEntityModal(title, fieldsHtml, onSubmit) {
+  document.getElementById('entity-modal-title').textContent = title;
+  document.getElementById('entity-form-fields').innerHTML = fieldsHtml;
+  document.getElementById('entity-modal').classList.remove('hidden');
+  editingContext = onSubmit;
+}
+
+function closeEntityModal() {
+  document.getElementById('entity-modal').classList.add('hidden');
+  editingContext = null;
+}
+
+function roleSelectOptions(selectedRole) {
+  let roles = [];
+  if (isKoordinator()) {
+    roles = [
+      { val: 'admin', label: 'Admin (Kelvin)' },
+      { val: 'ilustrator', label: 'Ilustrator (Irgi)' },
+      { val: 'koordinator', label: 'Koordinator (Hadi)' },
+    ];
+  } else if (currentUser.role === 'admin') {
+    roles = [
+      { val: 'admin', label: 'Admin (Kelvin)' },
+      { val: 'ilustrator', label: 'Ilustrator (Irgi)' },
+    ];
+  } else {
+    roles = [{ val: currentUser.role, label: roleLabel(currentUser.role) }];
+  }
+
+  return roles
+    .map((r) => `<option value="${r.val}" ${r.val === selectedRole ? 'selected' : ''}>${r.label}</option>`)
+    .join('');
+}
+
+function openDailyModal(existing = null, forcedRole = null) {
+  const defaultRole = existing ? existing.role : forcedRole || currentUser.role;
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Judul Task Harian</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" placeholder="Contoh: Lanjut rigging Aster" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Catatan / Detail (Opsional)</label>
+      <textarea name="desc" class="textarea" placeholder="Detail singkat atau link referensi...">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Untuk Role</label>
+      <select name="role" class="select">${roleSelectOptions(defaultRole)}</select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tanggal</label>
+      <input name="date" type="date" class="input" required value="${existing ? existing.date : selectedDate}" />
+    </div>
+  `;
+
+  openEntityModal(existing ? 'Edit Task Harian' : 'Tambah Task Harian', html, (fd) => {
+    if (existing) {
+      existing.title = fd.get('title').trim();
+      existing.desc = fd.get('desc').trim();
+      existing.role = fd.get('role');
+      existing.date = fd.get('date');
+    } else {
+      appState.dailyTasks.push({
+        id: uid('dy'),
+        title: fd.get('title').trim(),
+        desc: fd.get('desc').trim(),
+        role: fd.get('role'),
+        date: fd.get('date'),
+        done: false,
+        isRoutine: false,
+      });
+    }
+    syncToCloudIfConfigured();
+    renderDailyTasks();
+    showToast('Task harian disimpan');
+  });
+}
+
+function openWeeklyModal(existing = null, forcedRole = null, forcedKpiId = '') {
+  const defaultRole = existing ? existing.role : forcedRole || currentUser.role;
+  const selectedKpiId = existing ? existing.kpiId : forcedKpiId;
+  const kpiOpts = appState.kpis
+    .filter((k) => canViewRole(k.role))
+    .map((k) => `<option value="${k.id}" ${selectedKpiId === k.id ? 'selected' : ''}>${escapeHTML(k.title)}</option>`)
+    .join('');
+
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Judul Task Mingguan</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Deskripsi</label>
+      <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Untuk Role</label>
+      <select name="role" class="select">${roleSelectOptions(defaultRole)}</select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Terkait KPI</label>
+      <select name="kpiId" class="select">
+        <option value="">-- Tidak terhubung ke KPI --</option>
+        ${kpiOpts}
+      </select>
+    </div>
+  `;
+
+  openEntityModal(existing ? 'Edit Task Mingguan' : 'Tambah Task Mingguan', html, (fd) => {
+    if (existing) {
+      existing.title = fd.get('title').trim();
+      existing.desc = fd.get('desc').trim();
+      existing.role = fd.get('role');
+      existing.kpiId = fd.get('kpiId');
+    } else {
+      appState.weeklyTasks.push({
+        id: uid('wk'),
+        title: fd.get('title').trim(),
+        desc: fd.get('desc').trim(),
+        role: fd.get('role'),
+        kpiId: fd.get('kpiId'),
+        weekLabel: 'Minggu Ini',
+        done: false,
+      });
+    }
+    syncToCloudIfConfigured();
+    renderWeeklyTasks();
+    showToast('Task mingguan disimpan');
+  });
+}
+
+function openKPIModal(existing = null) {
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Nama Target / KPI</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Kategori Role</label>
+      <select name="role" class="select">
+        <option value="studio" ${existing?.role === 'studio' ? 'selected' : ''}>Studio</option>
+        <option value="admin" ${existing?.role === 'admin' ? 'selected' : ''}>Admin (Kelvin)</option>
+        <option value="ilustrator" ${existing?.role === 'ilustrator' ? 'selected' : ''}>Ilustrator (Irgi)</option>
+        <option value="koordinator" ${existing?.role === 'koordinator' ? 'selected' : ''}>Koordinator (Hadi)</option>
+      </select>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+      <div class="form-group">
+        <label class="form-label">Saat Ini</label>
+        <input name="current" type="number" min="0" class="input" required value="${existing ? existing.current : 0}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Target</label>
+        <input name="target" type="number" min="1" class="input" required value="${existing ? existing.target : 10}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Satuan</label>
+        <input name="unit" class="input" required value="${existing ? escapeHTML(existing.unit) : 'task'}" />
+      </div>
+    </div>
+  `;
+
+  openEntityModal(existing ? 'Edit KPI Bulanan' : 'Tambah KPI Bulanan', html, (fd) => {
+    if (existing) {
+      existing.title = fd.get('title').trim();
+      existing.role = fd.get('role');
+      existing.current = Number(fd.get('current'));
+      existing.target = Math.max(1, Number(fd.get('target')));
+      existing.unit = fd.get('unit').trim();
+    } else {
+      appState.kpis.push({
+        id: uid('kpi'),
+        title: fd.get('title').trim(),
+        role: fd.get('role'),
+        current: Number(fd.get('current')),
+        target: Math.max(1, Number(fd.get('target'))),
+        unit: fd.get('unit').trim(),
+        month: getTodayISO().slice(0, 7),
+      });
+    }
+    syncToCloudIfConfigured();
+    renderKPIs();
+    showToast('KPI disimpan');
+  });
+}
+
+function openRoutineModal() {
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Judul Task Rutin Harian</label>
+      <input name="title" class="input" required placeholder="Contoh: Cek antrian revisi klien" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Catatan (Opsional)</label>
+      <textarea name="desc" class="textarea"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Otomatis Muncul Untuk</label>
+      <select name="role" class="select">
+        <option value="admin">Admin (Kelvin)</option>
+        <option value="koordinator">Koordinator (Hadi)</option>
+      </select>
+    </div>
+  `;
+
+  openEntityModal('Tambah Template Task Rutin', html, (fd) => {
+    appState.routineTemplates.push({
+      id: uid('rt'),
+      title: fd.get('title').trim(),
+      desc: fd.get('desc').trim(),
+      role: fd.get('role'),
+      active: true,
+    });
+    generateRoutinesForDate(selectedDate, true);
+    syncToCloudIfConfigured();
+    renderRoutinesAndSettings();
+    renderDailyTasks();
+    showToast('Template rutin ditambahkan');
+  });
+}
+
+/* ==========================================================================
+   Discord Report Generator & 1-Tap Copy
+   ========================================================================== */
+
+function getTemplateForCurrentRole() {
+  const role = currentUser.role;
+  return (appState.discordTemplates && appState.discordTemplates[role]) || DEFAULT_TEMPLATES_BY_ROLE[role];
+}
+
+function buildDiscordReportText() {
+  const tasks = appState.dailyTasks.filter(
+    (t) => t.date === selectedDate && t.role === currentUser.role
+  );
+
+  const todoNumbered = tasks.length
+    ? tasks.map((t, idx) => `${idx + 1}. ${t.title}${t.done ? ' ✅' : ''}`).join('\n')
+    : '1. (Belum ada task hari ini)';
+
+  const monthName = formatMonthIndo(selectedDate);
+  const data = getMarketForDate(selectedDate);
+  const panoramaTotal = getPanoramaTotal(data);
+  const blocks = {};
+  getMarkets().forEach((mk) => { blocks[mk.id] = buildMarketBlock(mk, data[mk.id], monthName); });
+  const allBlocks = Object.values(blocks).join('\n\n');
+
+  const notes = getNotesForDate(selectedDate);
+  const tpl = getTemplateForCurrentRole();
+
+  return tpl
+    .replaceAll('{{tanggal}}', formatDateIndo(selectedDate))
+    .replaceAll('{{bulan}}', monthName)
+    .replaceAll('{{nama}}', currentUser.name)
+    .replaceAll('{{role}}', roleShortLabel(currentUser.role))
+    .replaceAll('{{todo_numbered}}', todoNumbered)
+    .replaceAll('{{market_blocks}}', allBlocks)
+    .replaceAll('{{vgen_block}}', blocks.vgen || '')
+    .replaceAll('{{etsy_block}}', blocks.etsy || '')
+    .replaceAll('{{panorama_total}}', String(Math.round(panoramaTotal * 100) / 100))
+    .replaceAll('{{catatan}}', notes.catatan?.trim() || '-')
+    .replaceAll('{{challenge}}', notes.challenge?.trim() || '-')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function buildMarketBlock(mk, v, monthName) {
+  if (mk.type === 'komisi') {
+    return `*${mk.name}* ${mk.url || ''}
+
+📩 CHAT:
+• New chat: ${v.newChat}
+• On going chat: ${v.ongoingChat}
+
+📥 ORDER:
+• New Request: ${v.newRequest}
+• New Order: ${v.newOrder}
+• On Progress: ${v.onProgress}
+• Delivered: ${v.delivered}
+• Completed: ${v.completed}
+
+💵 EARN :
+• Today: $${v.earnToday}
+• ${monthName} : $${v.earnMonth}`;
+  }
+  return `*${mk.name}* ${mk.url || ''}
+📥 ORDER:
+> New Order: ${v.newOrder}
+> On Progress: ${v.onProgress}
+> Delivered: ${v.delivered}
+> Completed: ${v.completed}
+> Cancelled: ${v.cancelled}
+
+💵 EARN :
+> Today: $${v.earnToday}
+> ${monthName}: $${v.earnMonth}`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Cadangan untuk browser HP lama / bukan https
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+function refreshDiscordPreview() {
+  document.getElementById('discord-preview-text').textContent = buildDiscordReportText();
+}
+
+function openDiscordModal(tab = 'preview') {
+  renderMarketAndNotes();
+  const tpl = getTemplateForCurrentRole();
+  document.getElementById('challenge-group').classList.toggle('hidden', !tpl.includes('{{challenge}}'));
+  document.getElementById('discord-template-input').value = tpl;
+  document.getElementById('discord-modal').classList.remove('hidden');
+  document.getElementById(tab === 'template' ? 'discord-tab-template' : 'discord-tab-preview').click();
+}
+
+/* ==========================================================================
+   Authentication & Initialization
+   ========================================================================== */
+
+function escapeHTML(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const idInput = document.getElementById('login-id').value.trim().toLowerCase();
+  const passInput = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  errEl.classList.add('hidden');
+
+  const passHash = await hashPassword(passInput);
+  const matched = appState.users.find(
+    (u) => u.id.toLowerCase() === idInput && u.passwordHash === passHash
+  );
+
+  if (!matched) {
+    errEl.textContent = 'User ID atau Password salah.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  currentUser = { id: matched.id, name: matched.name, role: matched.role };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+
+  await fetchFromCloud(currentUser);
+  generateRoutinesForDate(getTodayISO(), true);
+  enterApp();
+}
+
+function enterApp() {
+  document.getElementById('login-view').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  document.getElementById('daily-date-picker').value = selectedDate;
+  renderAll();
+  switchTab('daily');
+}
+
+function logout() {
+  closeDrawer();
+  currentUser = null;
+  localStorage.removeItem(SESSION_KEY);
+  document.getElementById('login-password').value = '';
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-view').classList.remove('hidden');
+}
+
+async function init() {
+  const savedTheme = localStorage.getItem(THEME_KEY) || 'light';
+  applyTheme(savedTheme);
+
+  const existing = loadLocalState();
+  if (existing) {
+    appState = existing;
+  } else {
+    appState = await createDefaultState();
+    saveLocalState();
+  }
+
+  document.getElementById('login-mode-label').textContent = getSheetsUrl()
+    ? 'Mode: Google Sheets'
+    : 'Mode: Lokal';
+
+  const sessionRaw = localStorage.getItem(SESSION_KEY);
+  if (sessionRaw) {
+    try {
+      const parsed = JSON.parse(sessionRaw);
+      const valid = appState.users.find((u) => u.id === parsed.id);
+      if (valid) {
+        currentUser = { id: valid.id, name: valid.name, role: valid.role };
+        await fetchFromCloud(currentUser);
+        generateRoutinesForDate(getTodayISO(), true);
+        enterApp();
+      }
+    } catch {
+      localStorage.removeItem(SESSION_KEY);
+    }
+  }
+
+  // Auth & Theme
+  document.getElementById('login-form').addEventListener('submit', handleLogin);
+  document.getElementById('login-theme-toggle').addEventListener('click', toggleTheme);
+  document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+  document.getElementById('logout-btn').addEventListener('click', logout);
+
+  // Hamburger Drawer
+  document.getElementById('menu-toggle-btn').addEventListener('click', openDrawer);
+  document.getElementById('close-drawer-btn').addEventListener('click', closeDrawer);
+  document.getElementById('drawer-backdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'drawer-backdrop') closeDrawer();
+  });
+  document.querySelectorAll('.drawer-item').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // View Style Switcher
+  document.getElementById('style-cards-btn').addEventListener('click', () => setViewStyle('cards'));
+  document.getElementById('style-poker-btn').addEventListener('click', () => setViewStyle('poker'));
+
+  // Daily Controls
+  document.getElementById('daily-date-picker').addEventListener('change', (e) => {
+    selectedDate = e.target.value || getTodayISO();
+    renderDailyTasks();
+    renderMarketAndNotes();
+  });
+
+  document.getElementById('open-market-quick-btn').addEventListener('click', () => {
+    document.getElementById('daily-options-popover').classList.add('hidden');
+    switchTab('market');
+  });
+  document.getElementById('run-routine-btn').addEventListener('click', () => {
+    generateRoutinesForDate(selectedDate, false);
+    renderDailyTasks();
+  });
+
+  // Non-blocking Popover Card for Opsi & Filter
+  const dailyOptionsPopover = document.getElementById('daily-options-popover');
+  const openOptionsBtn = document.getElementById('open-daily-options-btn');
+  openOptionsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dailyOptionsPopover.classList.toggle('hidden');
+  });
+  document.getElementById('close-daily-options-modal').addEventListener('click', () => {
+    dailyOptionsPopover.classList.add('hidden');
+  });
+  document.addEventListener('click', (e) => {
+    if (
+      !dailyOptionsPopover.classList.contains('hidden') &&
+      !dailyOptionsPopover.contains(e.target) &&
+      e.target !== openOptionsBtn
+    ) {
+      dailyOptionsPopover.classList.add('hidden');
+    }
+  });
+
+  document.querySelectorAll('[data-status-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      dailyStatusFilter = btn.dataset.statusFilter;
+      document.querySelectorAll('[data-status-filter]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderDailyTasks();
+    });
+  });
+
+  document.getElementById('add-daily-btn').addEventListener('click', () => openDailyModal());
+  document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
+  document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
+  document.getElementById('add-routine-btn').addEventListener('click', () => openRoutineModal());
+
+  // Market: simpan & tombol kembali (atas & bawah)
+  document.getElementById('save-market-btn').addEventListener('click', saveMarket);
+  document.getElementById('save-market-btn-bottom').addEventListener('click', saveMarket);
+  document.getElementById('back-to-tasks-btn').addEventListener('click', () => switchTab('daily'));
+  document.getElementById('back-to-tasks-btn-bottom').addEventListener('click', () => switchTab('daily'));
+
+  // Pengaturan Market
+  document.getElementById('add-market-btn').addEventListener('click', () => {
+    const used = marketConfigDraft.map((m) => m.color);
+    const color = MARKET_COLOR_PRESETS.find((c) => !used.includes(c)) || MARKET_COLOR_PRESETS[0];
+    marketConfigDraft.push({ id: uid('mk'), name: '', url: '', color, type: 'toko', icon: '🛒' });
+    renderMarketConfigList();
+    const inputs = document.querySelectorAll('#market-config-list .cfg-name');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  document.getElementById('save-market-config-btn').addEventListener('click', saveMarketConfig);
+
+  // Entity Modal
+  document.getElementById('close-entity-modal').addEventListener('click', closeEntityModal);
+  document.getElementById('cancel-entity-modal').addEventListener('click', closeEntityModal);
+  document.getElementById('entity-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (editingContext) {
+      editingContext(new FormData(e.target));
+    }
+    closeEntityModal();
+  });
+
+  // Laporan Discord: isi catatan + copy (tombol di kartu peach)
+  document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('preview'));
+  document.getElementById('open-discord-btn').addEventListener('click', () => {
+    document.getElementById('daily-options-popover').classList.add('hidden');
+    openDiscordModal('template');
+  });
+  const discordModal = document.getElementById('discord-modal');
+  document.getElementById('close-discord-modal').addEventListener('click', () => discordModal.classList.add('hidden'));
+  discordModal.addEventListener('click', (e) => {
+    if (e.target === discordModal) discordModal.classList.add('hidden');
+  });
+  ['daily-notes-input', 'daily-challenge-input'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => {
+      appState.notesByDate[selectedDate] = {
+        catatan: document.getElementById('daily-notes-input').value,
+        challenge: document.getElementById('daily-challenge-input').value,
+      };
+      saveLocalState();
+      refreshDiscordPreview();
+    });
+  });
+  document.getElementById('discord-tab-preview').addEventListener('click', () => {
+    document.getElementById('discord-tab-preview').classList.add('active');
+    document.getElementById('discord-tab-template').classList.remove('active');
+    document.getElementById('discord-preview-pane').classList.remove('hidden');
+    document.getElementById('discord-template-pane').classList.add('hidden');
+    refreshDiscordPreview();
+  });
+  document.getElementById('discord-tab-template').addEventListener('click', () => {
+    document.getElementById('discord-tab-template').classList.add('active');
+    document.getElementById('discord-tab-preview').classList.remove('active');
+    document.getElementById('discord-template-pane').classList.remove('hidden');
+    document.getElementById('discord-preview-pane').classList.add('hidden');
+  });
+  document.getElementById('save-notes-btn').addEventListener('click', () => {
+    saveNotes();
+    showToast('Catatan tersimpan 💾');
+  });
+  document.getElementById('copy-discord-btn').addEventListener('click', async () => {
+    saveNotes();
+    const ok = await copyText(buildDiscordReportText());
+    if (ok) {
+      showToast('Laporan Discord berhasil di-copy! 📋');
+      discordModal.classList.add('hidden');
+    } else {
+      document.querySelector('.discord-preview-details').open = true;
+      showToast('Gagal copy otomatis — salin manual dari preview');
+    }
+  });
+  document.getElementById('save-discord-template-btn').addEventListener('click', () => {
+    appState.discordTemplates[currentUser.role] = document.getElementById('discord-template-input').value;
+    syncToCloudIfConfigured();
+    showToast('Template laporan disimpan');
+    document.getElementById('challenge-group').classList.toggle('hidden', !getTemplateForCurrentRole().includes('{{challenge}}'));
+    document.getElementById('discord-tab-preview').click();
+  });
+  document.getElementById('reset-discord-template-btn').addEventListener('click', () => {
+    document.getElementById('discord-template-input').value = DEFAULT_TEMPLATES_BY_ROLE[currentUser.role];
+  });
+
+  // Google Sheets & Demo Reset Settings
+  document.getElementById('save-sheets-url-btn').addEventListener('click', async () => {
+    const url = document.getElementById('sheets-url-input').value.trim();
+    if (url) {
+      localStorage.setItem(SHEETS_URL_KEY, url);
+      const ok = await fetchFromCloud(currentUser);
+      updateHeaderUI();
+      if (ok) {
+        renderAll();
+        showToast('Terhubung & tersinkron dengan Google Sheets!');
+      } else {
+        await syncToCloudIfConfigured();
+        showToast('URL disimpan. Data lokal dikirim ke Google Sheets.');
+      }
+    } else {
+      localStorage.removeItem(SHEETS_URL_KEY);
+      updateHeaderUI();
+      showToast('Kembali ke Mode Lokal');
+    }
+  });
+
+  document.getElementById('reset-demo-btn').addEventListener('click', async () => {
+    appState = await createDefaultState();
+    saveLocalState();
+    renderAll();
+    showToast('Data demo lokal di-reset ke awal');
+  });
+}
+
+init();
+
+// PWA: supaya bisa dipasang di HP ("Tambahkan ke Layar Utama")
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
