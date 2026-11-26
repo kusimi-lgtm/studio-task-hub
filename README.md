@@ -24,18 +24,25 @@ Lalu buka `http://localhost:8080` di browser.
 
 ---
 
-## 3. Cara Menghubungkan ke Google Drive / Google Sheets (Gratis)
-1. Buka Google Drive kamu, buat **1 Google Spreadsheet baru** (misal: `Studio Task Database`).
-2. Di menu atas Spreadsheet, klik **Extensions → Apps Script**.
-3. Hapus isi editor, lalu copy-paste seluruh isi file `google-apps-script/Code.gs` ke dalamnya dan klik **Save**.
-4. Klik **Deploy → New deployment**:
-   - Select type: **Web app**
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-5. Klik **Deploy**, berikan izin akses Google, lalu **Copy Web App URL** (`https://script.google.com/macros/s/.../exec`).
-6. Login ke **Studio Task Hub** sebagai Hadi, buka tab **Task Rutin & Pengaturan**, tempel URL tersebut ke kolom **Google Apps Script Web App URL**, lalu klik **Simpan & Sinkronkan**.
+## 3. Menghubungkan ke Google Sheets (Gratis)
+Cukup **satu spreadsheet & satu URL untuk seluruh tim**.
 
-Spreadsheet kamu di Google Drive otomatis akan memiliki tab `Daily_Tasks_View` dan `KPI_View` yang rapi dan bisa dipantau langsung dari Drive!
+1. Buka Google Drive, buat **1 Google Spreadsheet baru** (misal: `Studio Task Database`).
+2. Di Spreadsheet, klik **Extensions → Apps Script**.
+3. Hapus isi editor, copy-paste seluruh isi `google-apps-script/Code.gs`, lalu klik **Save**.
+4. Klik **Deploy → New deployment** → tipe **Web app**, *Execute as:* **Me**, *Who has access:* **Anyone** → **Deploy**, beri izin Google.
+5. Copy **Web App URL** (`https://script.google.com/macros/s/.../exec`) dan isi ke `config.js` (`sheetsUrl`). Setelah di-upload ke GitHub, semua anggota & perangkat otomatis tersambung.
+6. Login pertama kali sebagai Koordinator: data di perangkat itu menjadi isi awal spreadsheet.
+
+**Cara kerja sinkron (v12):**
+- Yang dikirim hanya perubahan per task/KPI/catatan, jadi edit anggota lain tidak saling menimpa.
+- Data terbaru diambil saat login, saat aplikasi dibuka lagi, setiap 1 menit, dan setiap ada perubahan.
+- Server memeriksa ID + password di setiap permintaan. Item Koordinator tidak pernah dikirim ke Admin/Ilustrator.
+- Catatan & Challenge harian tersimpan per orang.
+- Tab `Daily_Tasks_View` dan `KPI_View` di spreadsheet hanya **untuk dibaca** (dibuat ulang otomatis). Ubah data lewat aplikasi, bukan di tab tersebut.
+- Jangan ubah tab `Studio_State_JSON` secara manual.
+
+**Kalau `Code.gs` diperbarui:** Apps Script → **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. URL tetap sama.
 
 ---
 
@@ -55,12 +62,19 @@ Setiap kali ada perubahan file, unggah ulang folder yang sama. Aplikasi di HP ot
 - **Android (Chrome):** buka alamat web tadi → menu titik tiga → **Tambahkan ke layar utama / Instal aplikasi**.
 - **iPhone (Safari):** buka alamat web tadi → tombol **Bagikan** → **Tambahkan ke Layar Utama**.
 
-### C. Penting: supaya data HP dan laptop sama
-Data tersimpan di masing-masing perangkat. Agar HP, laptop, dan anggota tim melihat data yang sama, **sambungkan Google Sheets** (bagian 3) dan tempel URL yang sama di setiap perangkat lewat ⚙️ Pengaturan.
+### C. Data HP & laptop
+Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otomatis memakai data yang sama.
 
 ---
 
-## 5. Yang Baru di Versi Ini (v11)
+## 6. Riwayat Versi
+
+### v12
+- Sinkron Google Sheets per item (tidak saling menimpa), tarik data otomatis, status sinkron di menu.
+- Login dicek server; password lama otomatis ditolak; data besar dipecah per baris.
+- Catatan harian per orang; task rutin tidak dobel antar perangkat.
+
+### v11
 - Menu (☰), mode terang/gelap, dan keluar akun ada di **tombol nama kanan atas**.
 - Tombol **📋 Copy Discord** di kartu peach: isi Catatan (dan Challenge untuk role yang memakainya), lalu **Simpan & Copy**. Ilustrator juga bisa langsung pakai.
 - **Laporan Market**: kartu lebih jelas dengan warna tiap market, tombol **← Kembali ke Task** di atas (ikut menempel saat di-scroll) dan di bawah.

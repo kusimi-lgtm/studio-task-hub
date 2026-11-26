@@ -7,6 +7,8 @@ const SESSION_KEY = 'studio_task_hub_session_v1';
 const THEME_KEY = 'studio_task_hub_theme_v1';
 const SHEETS_URL_KEY = 'studio_task_hub_sheets_url_v1';
 const VIEW_STYLE_KEY = 'studio_task_hub_view_style_v1';
+const SYNC_SNAPSHOT_KEY = 'studio_task_hub_sync_snapshot_v2';
+const LAST_SYNC_KEY = 'studio_task_hub_last_sync_v2';
 
 const DEFAULT_TEMPLATES_BY_ROLE = {
   koordinator: `Selamat malam semua. Aku izin untuk mengirimkan timeline {{nama}} untuk hari {{tanggal}}
@@ -309,7 +311,9 @@ let activeTab = 'daily';
 let editingContext = null;
 
 function getSheetsUrl() {
-  return localStorage.getItem(SHEETS_URL_KEY) || '';
+  const override = localStorage.getItem(SHEETS_URL_KEY);
+  if (override !== null) return override; // '' berarti sengaja Mode Lokal
+  return (window.STUDIO_CONFIG && window.STUDIO_CONFIG.sheetsUrl) || '';
 }
 
 function loadLocalState() {
@@ -326,54 +330,226 @@ function saveLocalState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
 }
 
-async function syncToCloudIfConfigured() {
-  saveLocalState();
-  const url = getSheetsUrl();
-  if (!url || !currentUser) return;
+/* ==========================================================================
+   Sinkron Google Sheets (v12)
+   - Hanya PERUBAHAN per item yang dikirim, jadi edit anggota lain tidak tertimpa
+   - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
+   ========================================================================== */
 
+const SYNC_ARRAYS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates'];
+
+let syncTimer = null;
+let syncInFlight = false;
+let syncAgain = false;
+let needsRender = false;
+
+function getSession() {
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'saveState',
-        userId: currentUser.id,
-        role: currentUser.role,
-        state: appState,
-      }),
-    });
-    const json = await res.json();
-    if (!json.ok) {
-      showToast('Gagal sinkron ke Google Sheets: ' + (json.error || 'Unknown'));
-    }
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
   } catch {
-    showToast('Offline / gagal terhubung ke Google Sheets (tersimpan lokal)');
+    return null;
   }
 }
 
-async function fetchFromCloud(user) {
-  const url = getSheetsUrl();
-  if (!url) return false;
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'getData',
-        userId: user.id,
-        role: user.role,
-      }),
+function setSession(user, hash) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ id: user.id, name: user.name, role: user.role, hash }));
+}
+
+function entriesOf(state) {
+  const out = {};
+  SYNC_ARRAYS.forEach((c) => {
+    (state[c] || []).forEach((item) => {
+      if (item && item.id) out[`${c}:${item.id}`] = JSON.stringify(item);
     });
-    const json = await res.json();
-    if (json.ok && json.state) {
-      appState = ensureStateShape({ ...appState, ...json.state });
+  });
+  SYNC_MAPS.forEach((c) => {
+    Object.keys(state[c] || {}).forEach((k) => {
+      out[`${c}:${k}`] = JSON.stringify(state[c][k]);
+    });
+  });
+  return out;
+}
+
+function diffEntries(prev, cur) {
+  const changes = [];
+  Object.keys(cur).forEach((k) => {
+    if (prev[k] !== cur[k]) changes.push({ k, v: JSON.parse(cur[k]) });
+  });
+  Object.keys(prev).forEach((k) => {
+    if (!(k in cur)) changes.push({ k, del: true });
+  });
+  return changes;
+}
+
+function applyChangeLocal(state, change) {
+  const i = change.k.indexOf(':');
+  const coll = change.k.slice(0, i);
+  const key = change.k.slice(i + 1);
+  if (SYNC_ARRAYS.includes(coll)) {
+    const arr = (state[coll] = state[coll] || []);
+    const idx = arr.findIndex((x) => x && x.id === key);
+    if (change.del) {
+      if (idx >= 0) arr.splice(idx, 1);
+    } else if (idx >= 0) arr[idx] = change.v;
+    else arr.push(change.v);
+  } else if (SYNC_MAPS.includes(coll)) {
+    state[coll] = state[coll] || {};
+    if (change.del) delete state[coll][key];
+    else state[coll][key] = change.v;
+  }
+}
+
+function loadSnapshot() {
+  try {
+    return JSON.parse(localStorage.getItem(SYNC_SNAPSHOT_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveSnapshot(entries) {
+  if (entries === null) localStorage.removeItem(SYNC_SNAPSHOT_KEY);
+  else localStorage.setItem(SYNC_SNAPSHOT_KEY, JSON.stringify(entries));
+}
+
+async function callSheets(payload) {
+  const res = await fetch(getSheetsUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow',
+  });
+  return res.json();
+}
+
+function setSyncStatus(text) {
+  const el = document.getElementById('sync-status-text');
+  if (el) el.textContent = text;
+  const dot = document.getElementById('drawer-sync-status');
+  if (dot) dot.textContent = text;
+}
+
+function describeLastSync() {
+  if (!getSheetsUrl()) return '💾 Mode Lokal (belum tersambung ke Google Sheets)';
+  const t = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
+  if (!t) return '☁️ Google Sheets: belum pernah sinkron';
+  const d = new Date(t);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `☁️ Tersinkron pukul ${hh}:${mm}`;
+}
+
+// Dipanggil setiap ada perubahan data (nama lama dipertahankan)
+async function syncToCloudIfConfigured() {
+  saveLocalState();
+  scheduleSync(900);
+}
+
+function scheduleSync(delay = 900) {
+  if (!getSheetsUrl() || !currentUser) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync(), delay);
+}
+
+function isUserBusy() {
+  const openModal = [...document.querySelectorAll('.modal-backdrop')].some((m) => !m.classList.contains('hidden'));
+  const a = document.activeElement;
+  const typing = a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) && a.closest('#app-shell, .modal-backdrop');
+  return openModal || typing || activeTab === 'market' || activeTab === 'routine';
+}
+
+function safeRenderAfterSync() {
+  if (!currentUser) return;
+  if (isUserBusy()) {
+    needsRender = true;
+    return;
+  }
+  needsRender = false;
+  renderAll();
+}
+
+async function runSync({ quiet = true } = {}) {
+  const session = getSession();
+  if (!getSheetsUrl() || !currentUser || !session || !session.hash) return false;
+  if (syncInFlight) {
+    syncAgain = true;
+    return false;
+  }
+  syncInFlight = true;
+  setSyncStatus('🔄 Menyinkronkan...');
+
+  const snapshot = loadSnapshot();
+  const firstSync = !snapshot;
+  const sentEntries = entriesOf(appState);
+  const changes = diffEntries(snapshot || {}, sentEntries);
+  let ok = false;
+
+  try {
+    const res = await callSheets({
+      action: 'sync',
+      auth: { id: session.id, hash: session.hash },
+      firstSync,
+      changes,
+    });
+
+    if (!res.ok) {
+      if (res.error === 'AUTH') {
+        showToast('Password akun ini sudah diganti. Silakan login dengan password terbaru.');
+        logout();
+      } else {
+        showToast('Gagal sinkron: ' + (res.error || 'tidak diketahui'));
+      }
+    } else {
+      // Perubahan yang dibuat selama menunggu balasan diterapkan ulang di atas data server
+      const during = diffEntries(sentEntries, entriesOf(appState));
+      const before = JSON.stringify(appState);
+      const serverState = ensureStateShape(res.state);
+      saveSnapshot(entriesOf(serverState));
+      during.forEach((c) => applyChangeLocal(serverState, c));
+      appState = serverState;
       saveLocalState();
-      return true;
+      localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+      if (res.user) currentUser = { id: res.user.id, name: res.user.name, role: res.user.role };
+      const me = appState.users.find((u) => u.id === session.id);
+      if (session.pendingHash && me && me.passwordHash === session.pendingHash) {
+        setSession(currentUser, session.pendingHash);
+      }
+      if (during.length) syncAgain = true;
+      if (!quiet) showToast(firstSync ? 'Data diambil dari Google Sheets ☁️' : 'Tersinkron dengan Google Sheets ☁️');
+      if (JSON.stringify(appState) !== before) safeRenderAfterSync();
+      ok = true;
     }
   } catch {
-    showToast('Tidak bisa menjangkau Google Sheets, memakai data lokal.');
+    if (!quiet) showToast('Tidak bisa menjangkau Google Sheets. Data tersimpan di perangkat ini dulu.');
   }
-  return false;
+
+  syncInFlight = false;
+  setSyncStatus(ok ? describeLastSync() : '⚠️ Belum tersinkron (akan dicoba lagi)');
+  if (syncAgain) {
+    syncAgain = false;
+    scheduleSync(400);
+  }
+  return ok;
+}
+
+/** Login lewat server bila tersambung; jatuh ke data lokal bila offline / sheet kosong */
+async function loginViaSheets(id, hash) {
+  if (!getSheetsUrl()) return { mode: 'local' };
+  try {
+    const res = await callSheets({ action: 'login', auth: { id, hash } });
+    if (res.ok) {
+      appState = ensureStateShape(res.state);
+      saveSnapshot(entriesOf(appState));
+      saveLocalState();
+      localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+      return { mode: 'server', user: res.user };
+    }
+    if (res.error === 'AUTH') return { mode: 'denied' };
+    return { mode: 'local' }; // EMPTY: sheet baru, data lokal akan dikirim
+  } catch {
+    return { mode: 'local', offline: true };
+  }
 }
 
 /* ==========================================================================
@@ -451,7 +627,7 @@ function generateRoutinesForDate(dateISO, silent = true) {
 
     if (!alreadyExists) {
       appState.dailyTasks.push({
-        id: uid('dy'),
+        id: `rt_${tpl.id}_${dateISO}`, // ID tetap: HP & laptop tidak membuat task rutin ganda
         title: tpl.title,
         desc: tpl.desc || '',
         role: tpl.role,
@@ -1048,8 +1224,12 @@ function getMarketForDate(dateISO) {
   return result;
 }
 
+function notesKey(dateISO) {
+  return `${dateISO}|${currentUser ? currentUser.id : '_'}`;
+}
+
 function getNotesForDate(dateISO) {
-  return appState.notesByDate[dateISO] || { catatan: '', challenge: '' };
+  return appState.notesByDate[notesKey(dateISO)] || { catatan: '', challenge: '' };
 }
 
 function getPanoramaTotal(data) {
@@ -1126,7 +1306,7 @@ function saveMarket() {
 }
 
 function saveNotes() {
-  appState.notesByDate[selectedDate] = {
+  appState.notesByDate[notesKey(selectedDate)] = {
     catatan: document.getElementById('daily-notes-input').value,
     challenge: document.getElementById('daily-challenge-input').value,
   };
@@ -1278,6 +1458,10 @@ function renderRoutinesAndSettings() {
   }
 
   document.getElementById('sheets-url-input').value = getSheetsUrl();
+  setSyncStatus(describeLastSync());
+  document.getElementById('reset-demo-btn').textContent = getSheetsUrl()
+    ? '⬇️ Muat Ulang dari Google Sheets'
+    : 'Reset Data Demo';
 
   // Pengaturan Market
   document.getElementById('market-settings-panel').classList.toggle('hidden', !canAccessMarket());
@@ -1312,6 +1496,16 @@ function renderRoutinesAndSettings() {
           return;
         }
         u.passwordHash = await hashPassword(val);
+        if (u.id === currentUser.id) {
+          // Server masih kenal password lama: pakai yang baru setelah sinkron berhasil
+          const sess = getSession();
+          if (getSheetsUrl() && sess) {
+            sess.pendingHash = u.passwordHash;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+          } else {
+            setSession(currentUser, u.passwordHash);
+          }
+        }
         card.querySelector('.new-pass-input').value = '';
         await syncToCloudIfConfigured();
         showToast(`Password ${u.name} berhasil diperbarui`);
@@ -1683,9 +1877,21 @@ async function handleLogin(e) {
   errEl.classList.add('hidden');
 
   const passHash = await hashPassword(passInput);
-  const matched = appState.users.find(
-    (u) => u.id.toLowerCase() === idInput && u.passwordHash === passHash
-  );
+  const submitBtn = document.querySelector('#login-form button[type=submit]');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Memeriksa...';
+  const result = await loginViaSheets(idInput, passHash);
+  submitBtn.disabled = false;
+  submitBtn.textContent = 'Masuk ke Dashboard';
+
+  let matched = null;
+  if (result.mode === 'server') {
+    matched = result.user;
+  } else if (result.mode === 'local') {
+    matched = appState.users.find(
+      (u) => u.id.toLowerCase() === idInput && u.passwordHash === passHash
+    );
+  }
 
   if (!matched) {
     errEl.textContent = 'User ID atau Password salah.';
@@ -1694,14 +1900,26 @@ async function handleLogin(e) {
   }
 
   currentUser = { id: matched.id, name: matched.name, role: matched.role };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+  setSession(currentUser, passHash);
+  if (result.offline) showToast('Offline: masuk dengan data di perangkat ini.');
 
-  await fetchFromCloud(currentUser);
   generateRoutinesForDate(getTodayISO(), true);
   enterApp();
+  scheduleSync(300);
+}
+
+function migrateLegacyNotes() {
+  Object.keys(appState.notesByDate || {}).forEach((k) => {
+    if (k.includes('|')) return;
+    const mine = `${k}|${currentUser.id}`;
+    if (!appState.notesByDate[mine]) appState.notesByDate[mine] = appState.notesByDate[k];
+    delete appState.notesByDate[k];
+  });
 }
 
 function enterApp() {
+  migrateLegacyNotes();
+  setSyncStatus(describeLastSync());
   document.getElementById('login-view').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
   document.getElementById('daily-date-picker').value = selectedDate;
@@ -1713,6 +1931,7 @@ function logout() {
   closeDrawer();
   currentUser = null;
   localStorage.removeItem(SESSION_KEY);
+  clearTimeout(syncTimer);
   document.getElementById('login-password').value = '';
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('login-view').classList.remove('hidden');
@@ -1731,24 +1950,38 @@ async function init() {
   }
 
   document.getElementById('login-mode-label').textContent = getSheetsUrl()
-    ? 'Mode: Google Sheets'
+    ? '☁️ Tersambung Google Sheets'
     : 'Mode: Lokal';
 
   const sessionRaw = localStorage.getItem(SESSION_KEY);
   if (sessionRaw) {
     try {
       const parsed = JSON.parse(sessionRaw);
-      const valid = appState.users.find((u) => u.id === parsed.id);
+      const valid = parsed && parsed.hash && appState.users.find((u) => u.id === parsed.id);
       if (valid) {
         currentUser = { id: valid.id, name: valid.name, role: valid.role };
-        await fetchFromCloud(currentUser);
         generateRoutinesForDate(getTodayISO(), true);
         enterApp();
+        scheduleSync(200);
+      } else {
+        localStorage.removeItem(SESSION_KEY); // sesi versi lama: login ulang sekali
       }
     } catch {
       localStorage.removeItem(SESSION_KEY);
     }
   }
+
+  // Tarik data terbaru saat aplikasi dibuka lagi, saat online, dan tiap 60 detik
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') scheduleSync(150);
+  });
+  window.addEventListener('online', () => scheduleSync(150));
+  setInterval(() => {
+    if (document.visibilityState === 'visible') scheduleSync(0);
+  }, 60000);
+  document.addEventListener('click', () => {
+    if (needsRender && !isUserBusy()) safeRenderAfterSync();
+  });
 
   // Auth & Theme
   document.getElementById('login-form').addEventListener('submit', handleLogin);
@@ -1861,7 +2094,7 @@ async function init() {
   });
   ['daily-notes-input', 'daily-challenge-input'].forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
-      appState.notesByDate[selectedDate] = {
+      appState.notesByDate[notesKey(selectedDate)] = {
         catatan: document.getElementById('daily-notes-input').value,
         challenge: document.getElementById('daily-challenge-input').value,
       };
@@ -1911,25 +2144,28 @@ async function init() {
   // Google Sheets & Demo Reset Settings
   document.getElementById('save-sheets-url-btn').addEventListener('click', async () => {
     const url = document.getElementById('sheets-url-input').value.trim();
+    const configured = (window.STUDIO_CONFIG && window.STUDIO_CONFIG.sheetsUrl) || '';
+    if (url === configured) localStorage.removeItem(SHEETS_URL_KEY);
+    else localStorage.setItem(SHEETS_URL_KEY, url);
+    saveSnapshot(null); // tujuan baru: ambil data dari sana dulu
     if (url) {
-      localStorage.setItem(SHEETS_URL_KEY, url);
-      const ok = await fetchFromCloud(currentUser);
-      updateHeaderUI();
-      if (ok) {
-        renderAll();
-        showToast('Terhubung & tersinkron dengan Google Sheets!');
-      } else {
-        await syncToCloudIfConfigured();
-        showToast('URL disimpan. Data lokal dikirim ke Google Sheets.');
-      }
+      const ok = await runSync({ quiet: false });
+      if (!ok) showToast('URL disimpan, tapi belum bisa tersambung. Cek URL-nya.');
     } else {
-      localStorage.removeItem(SHEETS_URL_KEY);
-      updateHeaderUI();
+      setSyncStatus(describeLastSync());
       showToast('Kembali ke Mode Lokal');
     }
   });
 
+  document.getElementById('sync-now-btn').addEventListener('click', () => runSync({ quiet: false }));
+
   document.getElementById('reset-demo-btn').addEventListener('click', async () => {
+    if (getSheetsUrl()) {
+      saveSnapshot(null);
+      await runSync({ quiet: false });
+      renderAll();
+      return;
+    }
     appState = await createDefaultState();
     saveLocalState();
     renderAll();

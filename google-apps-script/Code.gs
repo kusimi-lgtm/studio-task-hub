@@ -1,7 +1,23 @@
 /**
- * Studio Task Hub — Google Apps Script Backend
- * Tempelkan kode ini di Extensions -> Apps Script pada Google Sheet kamu,
- * lalu Deploy as Web App (Execute as: Me, Who has access: Anyone).
+ * Studio Task Hub — Google Apps Script Backend (v12)
+ *
+ * Cara pasang:
+ * 1. Buka Google Spreadsheet → Extensions → Apps Script.
+ * 2. Hapus isi editor, tempel SELURUH file ini, klik Save.
+ * 3. Deploy → New deployment → Web app
+ *      Execute as: Me
+ *      Who has access: Anyone
+ * 4. Copy URL Web App (…/exec) dan kirim ke pengelola aplikasi.
+ *
+ * Kalau file ini diperbarui: Deploy → Manage deployments → ✏️ Edit →
+ * Version: New version → Deploy (URL tetap sama).
+ *
+ * Cara kerja sinkron:
+ * - Setiap perangkat hanya mengirim PERUBAHAN (per task / per KPI / per catatan),
+ *   bukan seluruh data, jadi perubahan dari anggota lain tidak tertimpa.
+ * - Setiap permintaan dicek ID + password (hash). Role diambil dari data server,
+ *   bukan dari perangkat.
+ * - Item milik Koordinator tidak pernah dikirim ke Admin / Ilustrator.
  */
 
 const SHEET_NAMES = {
@@ -10,13 +26,21 @@ const SHEET_NAMES = {
   KPI_LOG: 'KPI_View',
 };
 
+// Satu sel Google Sheets maksimal 50.000 karakter, jadi data dipecah per baris.
+const CHUNK_SIZE = 40000;
+
+const ARRAY_COLLECTIONS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates'];
+
+/* ------------------------------------------------------------------------ */
+/* Penyimpanan                                                              */
+/* ------------------------------------------------------------------------ */
+
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
-    if (headers && headers.length) {
-      sheet.appendRow(headers);
-    }
+    if (headers && headers.length) sheet.appendRow(headers);
   }
   return sheet;
 }
@@ -24,122 +48,254 @@ function getOrCreateSheet(ss, name, headers) {
 function readFullState(ss) {
   const sheet = getOrCreateSheet(ss, SHEET_NAMES.STATE, ['key', 'json_value', 'updated_at']);
   const rows = sheet.getDataRange().getValues();
+  const chunks = [];
+  let legacy = null;
   for (let i = 1; i < rows.length; i++) {
-    if (rows[i][0] === 'main_state' && rows[i][1]) {
-      return JSON.parse(rows[i][1]);
+    const key = String(rows[i][0] || '');
+    if (key.indexOf('chunk_') === 0) {
+      chunks[Number(key.slice(6))] = String(rows[i][1] || '');
+    } else if (key === 'main_state' && rows[i][1]) {
+      legacy = String(rows[i][1]); // format versi lama (1 sel)
     }
+  }
+  const json = chunks.length ? chunks.join('') : legacy;
+  if (!json) return null;
+  return JSON.parse(json);
+}
+
+function writeFullState(ss, state) {
+  const sheet = getOrCreateSheet(ss, SHEET_NAMES.STATE, ['key', 'json_value', 'updated_at']);
+  const json = JSON.stringify(state);
+  const now = new Date().toISOString();
+  const rows = [['key', 'json_value', 'updated_at']];
+  for (let i = 0, n = 0; i < json.length || n === 0; i += CHUNK_SIZE, n++) {
+    rows.push(['chunk_' + n, json.slice(i, i + CHUNK_SIZE), now]);
+  }
+  sheet.clearContents();
+  sheet.getRange(1, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
+}
+
+function writeReadableViews(ss, state) {
+  const dailyHeaders = ['ID', 'Tanggal', 'Role', 'Judul', 'Deskripsi', 'Selesai', 'Rutin'];
+  const daily = getOrCreateSheet(ss, SHEET_NAMES.DAILY_LOG, dailyHeaders);
+  const dailyRows = [dailyHeaders].concat(
+    (state.dailyTasks || [])
+      .slice()
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .map((t) => [t.id, t.date, t.role, t.title, t.desc || '', t.done ? 'YA' : 'BELUM', t.isRoutine ? 'YA' : 'TIDAK'])
+  );
+  daily.clearContents();
+  daily.getRange(1, 1, dailyRows.length, dailyHeaders.length).setValues(dailyRows);
+
+  const kpiHeaders = ['ID', 'Role', 'Target KPI', 'Saat Ini', 'Target', 'Satuan', 'Bulan'];
+  const kpi = getOrCreateSheet(ss, SHEET_NAMES.KPI_LOG, kpiHeaders);
+  const kpiRows = [kpiHeaders].concat(
+    (state.kpis || []).map((k) => [k.id, k.role, k.title, k.current, k.target, k.unit, k.month])
+  );
+  kpi.clearContents();
+  kpi.getRange(1, 1, kpiRows.length, kpiHeaders.length).setValues(kpiRows);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Perubahan per item                                                       */
+/* ------------------------------------------------------------------------ */
+
+function splitKey(k) {
+  const i = k.indexOf(':');
+  return { coll: k.slice(0, i), key: k.slice(i + 1) };
+}
+
+function getEntry(state, coll, key) {
+  if (ARRAY_COLLECTIONS.indexOf(coll) >= 0) {
+    return (state[coll] || []).find((x) => x && x.id === key) || null;
+  }
+  if (MAP_COLLECTIONS.indexOf(coll) >= 0) {
+    const m = state[coll] || {};
+    return Object.prototype.hasOwnProperty.call(m, key) ? m[key] : null;
   }
   return null;
 }
 
-function writeReadableViews(ss, state) {
-  // Update readable Daily_Tasks_View sheet so team/Koordinator can also inspect in Google Drive
-  const dailySheet = getOrCreateSheet(ss, SHEET_NAMES.DAILY_LOG, [
-    'ID', 'Tanggal', 'Role', 'Judul', 'Deskripsi', 'Selesai', 'Rutin'
-  ]);
-  dailySheet.clearContents();
-  dailySheet.appendRow(['ID', 'Tanggal', 'Role', 'Judul', 'Deskripsi', 'Selesai', 'Rutin']);
-  (state.dailyTasks || []).forEach((t) => {
-    dailySheet.appendRow([t.id, t.date, t.role, t.title, t.desc || '', t.done ? 'YA' : 'BELUM', t.isRoutine ? 'YA' : 'TIDAK']);
-  });
-
-  // Update readable KPI_View sheet
-  const kpiSheet = getOrCreateSheet(ss, SHEET_NAMES.KPI_LOG, [
-    'ID', 'Role', 'Target KPI', 'Saat Ini', 'Target', 'Satuan', 'Bulan'
-  ]);
-  kpiSheet.clearContents();
-  kpiSheet.appendRow(['ID', 'Role', 'Target KPI', 'Saat Ini', 'Target', 'Satuan', 'Bulan']);
-  (state.kpis || []).forEach((k) => {
-    kpiSheet.appendRow([k.id, k.role, k.title, k.current, k.target, k.unit, k.month]);
-  });
+function applyChange(state, change) {
+  const parts = splitKey(change.k);
+  const coll = parts.coll;
+  const key = parts.key;
+  if (ARRAY_COLLECTIONS.indexOf(coll) >= 0) {
+    const arr = (state[coll] = state[coll] || []);
+    const idx = arr.findIndex((x) => x && x.id === key);
+    if (change.del) {
+      if (idx >= 0) arr.splice(idx, 1);
+    } else if (change.v && change.v.id === key) {
+      if (idx >= 0) arr[idx] = change.v;
+      else arr.push(change.v);
+    }
+  } else if (MAP_COLLECTIONS.indexOf(coll) >= 0) {
+    const map = (state[coll] = state[coll] || {});
+    if (change.del) delete map[key];
+    else map[key] = change.v;
+  }
 }
 
-function filterStateForRole(state, role) {
-  if (!state) return null;
-  if (role === 'koordinator') return state;
+function userRole(state, userId) {
+  const u = (state.users || []).find((x) => x.id === userId);
+  return u ? u.role : null;
+}
 
-  // Enforce privacy on server-side: Admin & Ilustrator NEVER receive Koordinator items
-  return {
-    ...state,
-    kpis: (state.kpis || []).filter((k) => k.role !== 'koordinator'),
-    weeklyTasks: (state.weeklyTasks || []).filter((w) => w.role !== 'koordinator'),
-    dailyTasks: (state.dailyTasks || []).filter((d) => d.role !== 'koordinator'),
-    routineTemplates: (state.routineTemplates || []).filter((r) => r.role !== 'koordinator'),
-  };
+/** Siapa boleh mengubah item ini? */
+function canWrite(state, user, change) {
+  if (user.role === 'koordinator') return true;
+  const parts = splitKey(change.k);
+  const coll = parts.coll;
+  const key = parts.key;
+  const before = getEntry(state, coll, key);
+  const after = change.del ? null : change.v;
+  const roles = [before && before.role, after && after.role].filter(Boolean);
+
+  const roleAllowed = (r) =>
+    user.role === 'admin' ? r === 'admin' || r === 'ilustrator' : r === user.role;
+
+  switch (coll) {
+    case 'dailyTasks':
+    case 'weeklyTasks':
+    case 'kpis':
+      return roles.length > 0 && roles.every(roleAllowed);
+    case 'routineTemplates':
+    case 'users':
+      return false;
+    case 'markets':
+    case 'marketByDate':
+      return user.role === 'admin';
+    case 'notesByDate':
+      return key.split('|')[1] === user.id;
+    case 'discordTemplates':
+      return key === user.role;
+    default:
+      return false;
+  }
+}
+
+/** Data yang boleh dilihat user ini */
+function filterStateForUser(state, user) {
+  if (!state) return null;
+  if (user.role === 'koordinator') return state;
+  const notKoor = (x) => x && x.role !== 'koordinator';
+  const notes = {};
+  Object.keys(state.notesByDate || {}).forEach((k) => {
+    if (userRole(state, k.split('|')[1]) !== 'koordinator') notes[k] = state.notesByDate[k];
+  });
+  const templates = {};
+  Object.keys(state.discordTemplates || {}).forEach((r) => {
+    if (r !== 'koordinator') templates[r] = state.discordTemplates[r];
+  });
+  const copy = JSON.parse(JSON.stringify(state));
+  copy.kpis = (state.kpis || []).filter(notKoor);
+  copy.weeklyTasks = (state.weeklyTasks || []).filter(notKoor);
+  copy.dailyTasks = (state.dailyTasks || []).filter(notKoor);
+  copy.routineTemplates = (state.routineTemplates || []).filter(notKoor);
+  copy.notesByDate = notes;
+  copy.discordTemplates = templates;
+  // Hash password orang lain tidak dikirim (hanya milik sendiri)
+  copy.users = (state.users || []).map((u) =>
+    u.id === user.id ? u : { id: u.id, name: u.name, role: u.role }
+  );
+  return copy;
+}
+
+function authenticate(state, auth) {
+  if (!auth || !auth.id || !auth.hash) return null;
+  const u = (state.users || []).find(
+    (x) => String(x.id).toLowerCase() === String(auth.id).toLowerCase() && x.passwordHash === auth.hash
+  );
+  return u ? { id: u.id, name: u.name, role: u.role } : null;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Endpoint                                                                 */
+/* ------------------------------------------------------------------------ */
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function handleRequest(ss, payload) {
+  const action = payload.action;
+  let state = readFullState(ss);
+
+  if (action === 'login') {
+    if (!state) return { ok: false, error: 'EMPTY' };
+    const user = authenticate(state, payload.auth);
+    if (!user) return { ok: false, error: 'AUTH' };
+    return { ok: true, user: user, state: filterStateForUser(state, user), serverTime: Date.now() };
+  }
+
+  if (action === 'sync') {
+    const changes = Array.isArray(payload.changes) ? payload.changes : [];
+    let seeded = false;
+
+    if (!state) {
+      // Spreadsheet masih kosong: perangkat pertama mengisi data awal.
+      state = { users: [] };
+      changes.forEach((c) => applyChange(state, c));
+      if (!authenticate(state, payload.auth)) return { ok: false, error: 'AUTH' };
+      seeded = true;
+    }
+
+    const user = authenticate(state, payload.auth);
+    if (!user) return { ok: false, error: 'AUTH' };
+
+    let applied = 0;
+    let rejected = 0;
+    // firstSync = perangkat baru: ambil data server, jangan kirim data lokalnya.
+    if (!seeded && !payload.firstSync) {
+      changes.forEach((c) => {
+        if (!c || typeof c.k !== 'string' || c.k.indexOf(':') < 0) return;
+        if (canWrite(state, user, c)) {
+          applyChange(state, c);
+          applied++;
+        } else {
+          rejected++;
+        }
+      });
+    }
+
+    if (seeded || applied > 0) {
+      writeFullState(ss, state);
+      try {
+        writeReadableViews(ss, state);
+      } catch (err) {
+        // tampilan bantu boleh gagal, data utama sudah aman
+      }
+    }
+
+    const fresh = authenticate(state, payload.auth); // password bisa saja baru diganti
+    return {
+      ok: true,
+      user: fresh || user,
+      state: filterStateForUser(state, fresh || user),
+      applied: applied,
+      rejected: rejected,
+      serverTime: Date.now(),
+    };
+  }
+
+  return { ok: false, error: 'Unknown action' };
 }
 
 function doPost(e) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
   try {
+    lock.waitLock(25000);
     const payload = JSON.parse(e.postData.contents);
-    const action = payload.action;
-
-    if (action === 'getData') {
-      const state = readFullState(ss);
-      return ContentService.createTextOutput(
-        JSON.stringify({ ok: true, state: filterStateForRole(state, payload.role) })
-      ).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (action === 'saveState') {
-      const incoming = payload.state;
-      const existing = readFullState(ss) || {};
-
-      // If non-koordinator saves, preserve hidden koordinator items from existing state
-      let merged = incoming;
-      if (payload.role !== 'koordinator' && existing) {
-        merged = {
-          ...incoming,
-          users: existing.users || incoming.users,
-          kpis: [
-            ...(existing.kpis || []).filter((k) => k.role === 'koordinator'),
-            ...(incoming.kpis || []).filter((k) => k.role !== 'koordinator'),
-          ],
-          weeklyTasks: [
-            ...(existing.weeklyTasks || []).filter((w) => w.role === 'koordinator'),
-            ...(incoming.weeklyTasks || []).filter((w) => w.role !== 'koordinator'),
-          ],
-          dailyTasks: [
-            ...(existing.dailyTasks || []).filter((d) => d.role === 'koordinator'),
-            ...(incoming.dailyTasks || []).filter((d) => d.role !== 'koordinator'),
-          ],
-          routineTemplates: [
-            ...(existing.routineTemplates || []).filter((r) => r.role === 'koordinator'),
-            ...(incoming.routineTemplates || []).filter((r) => r.role !== 'koordinator'),
-          ],
-        };
-      }
-
-      const sheet = getOrCreateSheet(ss, SHEET_NAMES.STATE, ['key', 'json_value', 'updated_at']);
-      const rows = sheet.getDataRange().getValues();
-      let foundRow = -1;
-      for (let i = 1; i < rows.length; i++) {
-        if (rows[i][0] === 'main_state') {
-          foundRow = i + 1;
-          break;
-        }
-      }
-      const now = new Date().toISOString();
-      const jsonStr = JSON.stringify(merged);
-      if (foundRow > 0) {
-        sheet.getRange(foundRow, 2, 1, 2).setValues([[jsonStr, now]]);
-      } else {
-        sheet.appendRow(['main_state', jsonStr, now]);
-      }
-
-      writeReadableViews(ss, merged);
-
-      return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(
-        ContentService.MimeType.JSON
-      );
-    }
-
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: false, error: 'Unknown action' })
-    ).setMimeType(ContentService.MimeType.JSON);
+    return reply(handleRequest(SpreadsheetApp.getActiveSpreadsheet(), payload));
   } catch (err) {
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: false, error: String(err) })
-    ).setMimeType(ContentService.MimeType.JSON);
+    return reply({ ok: false, error: String(err) });
+  } finally {
+    try {
+      lock.releaseLock();
+    } catch (err) {}
   }
+}
+
+function doGet() {
+  return reply({ ok: true, app: 'Studio Task Hub', version: 12 });
 }

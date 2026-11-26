@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -247,15 +247,17 @@
           <div class="panel-card">
             <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">☁️ Koneksi Google Sheets (Google Drive)</h3>
             <p class="section-subtitle" style="margin-bottom: 14px;">
-              Tempel URL Web App dari Google Apps Script di bawah ini agar semua data tersinkron ke Google Sheet di Drive kamu. Kosongkan untuk tetap memakai Mode Lokal.
+              Data tim tersimpan di Google Sheet studio dan sinkron otomatis: saat login, saat aplikasi dibuka lagi, setiap 1 menit, dan setiap ada perubahan. URL sudah terpasang di aplikasi, jadi biasanya tidak perlu diubah.
             </p>
             <div class="form-group">
+              <div class="sync-status-pill" id="sync-status-text">💾 Mode Lokal</div>
               <label class="form-label" for="sheets-url-input">Google Apps Script Web App URL</label>
               <input id="sheets-url-input" class="input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button id="save-sheets-url-btn" class="btn btn-primary btn-sm" type="button">Simpan & Sinkronkan</button>
-              <button id="reset-demo-btn" class="btn btn-secondary btn-sm" type="button">Reset Data Demo</button>
+              <button id="sync-now-btn" class="btn btn-secondary btn-sm" type="button">🔄 Sinkronkan Sekarang</button>
+              <button id="reset-demo-btn" class="btn btn-ghost btn-sm" type="button">Reset Data Demo</button>
             </div>
           </div>
 
@@ -293,6 +295,7 @@
         </nav>
         <div class="drawer-footer" style="display:flex; flex-direction:column; gap:8px;">
           <button id="theme-toggle-btn" class="btn btn-secondary" style="width:100%;" type="button" data-keep>🌙 Mode Gelap</button>
+          <div class="drawer-sync" id="drawer-sync-status">💾 Mode Lokal</div>
           <button id="logout-btn" class="btn btn-ghost" style="width:100%;" type="button">🚪 Keluar Akun</button>
         </div>
       </aside>
@@ -372,6 +375,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=11"></script>
+  <script src="config.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
