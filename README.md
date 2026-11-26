@@ -67,7 +67,7 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ---
 
-## 6. Riwayat Versi
+## 5. Riwayat Versi
 
 ### v12
 - Sinkron Google Sheets per item (tidak saling menimpa), tarik data otomatis, status sinkron di menu.
