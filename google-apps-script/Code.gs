@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v13)
+ * Studio Task Hub — Google Apps Script Backend (v14)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -96,6 +96,31 @@ function writeReadableViews(ss, state) {
   kpi.getRange(1, 1, kpiRows.length, kpiHeaders.length).setValues(kpiRows);
 }
 
+/** Sesuaikan data versi lama: market per tanggal → per tanggal+market, pemilik market */
+function migrateState(state) {
+  if (!state) return false;
+  let changed = false;
+  const mbd = state.marketByDate || {};
+  Object.keys(mbd).forEach((k) => {
+    if (k.indexOf('|') >= 0) return;
+    const day = mbd[k] || {};
+    Object.keys(day).forEach((marketId) => {
+      if (!mbd[k + '|' + marketId]) mbd[k + '|' + marketId] = day[marketId];
+    });
+    delete mbd[k];
+    changed = true;
+  });
+  state.marketByDate = mbd;
+  const admins = (state.users || []).filter((u) => u.role === 'admin');
+  (state.markets || []).forEach((m) => {
+    if (m.ownerId === undefined) {
+      m.ownerId = admins.length === 1 ? admins[0].id : '';
+      changed = true;
+    }
+  });
+  return changed;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Perubahan per item                                                       */
 /* ------------------------------------------------------------------------ */
@@ -177,8 +202,14 @@ function canWrite(state, user, change) {
       // Catatan riwayat: anggota hanya boleh menambah catatan untuk dirinya sendiri
       return !before && !!after && after.userId === user.id && after.by === user.id;
     case 'markets':
-    case 'marketByDate':
-      return user.role === 'admin';
+      return false; // tambah / ubah market khusus Koordinator
+    case 'marketByDate': {
+      // Admin hanya boleh mengisi data market yang menjadi tanggung jawabnya
+      if (user.role !== 'admin' || key.indexOf('|') < 0) return false;
+      const marketId = key.split('|')[1];
+      const market = (state.markets || []).find((m) => m.id === marketId);
+      return !!market && market.ownerId === user.id;
+    }
     case 'notesByDate':
       return key.split('|')[1] === user.id;
     case 'discordTemplates':
@@ -235,6 +266,7 @@ function reply(obj) {
 function handleRequest(ss, payload) {
   const action = payload.action;
   let state = readFullState(ss);
+  const migrated = migrateState(state);
 
   if (action === 'login') {
     if (!state) return { ok: false, error: 'EMPTY' };
@@ -273,7 +305,7 @@ function handleRequest(ss, payload) {
       });
     }
 
-    if (seeded || applied > 0) {
+    if (seeded || applied > 0 || migrated) {
       writeFullState(ss, state);
       try {
         writeReadableViews(ss, state);
@@ -312,5 +344,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply({ ok: true, app: 'Studio Task Hub', version: 13 });
+  return reply({ ok: true, app: 'Studio Task Hub', version: 14 });
 }

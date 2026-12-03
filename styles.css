@@ -1520,3 +1520,36 @@ button, input, select, textarea {
   background: var(--bg-surface-alt);
 }
 .pw-log-time { color: var(--text-secondary); white-space: nowrap; }
+
+
+/* v14 — market per penanggung jawab, mode tamu, tim lain */
+.market-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.market-owner-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--market-text);
+  white-space: nowrap;
+}
+.market-card-readonly { opacity: 0.82; box-shadow: none; }
+.market-card-readonly .input:disabled { background: transparent; border-style: dashed; color: var(--text-primary); opacity: 1; }
+.market-section-title {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  margin: 6px 2px -4px;
+}
+.login-extra { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color); }
+.guest-roles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-secondary); }
+.team-box { background: var(--bg-surface-alt); border-radius: 14px; padding: 12px; }
+.setup-note { background: var(--bg-surface-alt); border-radius: 14px; padding: 10px 12px; font-size: 0.86rem; margin-bottom: 12px; }
+.guest-banner {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 14px;
+  background: #fff1c9; color: #5b4300; font-size: 0.85rem;
+}
+.guest-banner .btn { margin-left: auto; }
+.member-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 10px; }

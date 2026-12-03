@@ -267,6 +267,7 @@ function ensureStateShape(state) {
   if (!state.marketByDate) state.marketByDate = {};
   if (!state.notesByDate) state.notesByDate = {};
   if (!state.passwordLog) state.passwordLog = {};
+  migrateMarketData(state);
   if (!Array.isArray(state.markets)) {
     // Migrasi dari format lama (marketConfig: { vgen, etsy })
     const defaults = getDefaultMarkets();
@@ -285,6 +286,24 @@ function ensureStateShape(state) {
     }
   });
   return state;
+}
+
+/* Data market lama (per tanggal) → per tanggal + market, dan pemilik market */
+function migrateMarketData(state) {
+  const mbd = state.marketByDate || {};
+  Object.keys(mbd).forEach((k) => {
+    if (k.includes('|')) return;
+    const day = mbd[k] || {};
+    Object.keys(day).forEach((marketId) => {
+      if (!mbd[`${k}|${marketId}`]) mbd[`${k}|${marketId}`] = day[marketId];
+    });
+    delete mbd[k];
+  });
+  state.marketByDate = mbd;
+  const admins = (state.users || []).filter((u) => u.role === 'admin');
+  (state.markets || []).forEach((m) => {
+    if (m.ownerId === undefined) m.ownerId = admins.length === 1 ? admins[0].id : '';
+  });
 }
 
 function getMarkets() {
@@ -310,8 +329,10 @@ let weeklyRoleFilter = 'mine';
 let taskViewStyle = localStorage.getItem(VIEW_STYLE_KEY) || 'cards';
 let activeTab = 'daily';
 let editingContext = null;
+let guestMode = false; // Mode Tamu: contoh data, tanpa simpan & sinkron
 
 function getSheetsUrl() {
+  if (guestMode) return '';
   const override = localStorage.getItem(SHEETS_URL_KEY);
   if (override !== null) return override; // '' berarti sengaja Mode Lokal
   return (window.STUDIO_CONFIG && window.STUDIO_CONFIG.sheetsUrl) || '';
@@ -328,6 +349,7 @@ function loadLocalState() {
 }
 
 function saveLocalState() {
+  if (guestMode) return; // Mode Tamu: tidak pernah menyimpan
   localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
 }
 
@@ -430,7 +452,19 @@ function reconcileInPlace(target, source) {
 
 function loadSnapshot() {
   try {
-    return JSON.parse(localStorage.getItem(SYNC_SNAPSHOT_KEY) || 'null');
+    const snap = JSON.parse(localStorage.getItem(SYNC_SNAPSHOT_KEY) || 'null');
+    if (!snap) return null;
+    // format market lama di catatan sinkron → format baru (supaya tidak dianggap perubahan)
+    Object.keys(snap).forEach((k) => {
+      if (k.startsWith('marketByDate:') && !k.includes('|')) {
+        const day = JSON.parse(snap[k]) || {};
+        Object.keys(day).forEach((id) => {
+          snap[`${k}|${id}`] = JSON.stringify(day[id]);
+        });
+        delete snap[k];
+      }
+    });
+    return snap;
   } catch {
     return null;
   }
@@ -574,7 +608,8 @@ async function loginViaSheets(id, hash) {
       return { mode: 'server', user: res.user };
     }
     if (res.error === 'AUTH') return { mode: 'denied' };
-    return { mode: 'local' }; // EMPTY: sheet baru, data lokal akan dikirim
+    if (res.error === 'EMPTY') return { mode: 'empty' };
+    return { mode: 'local' };
   } catch {
     return { mode: 'local', offline: true };
   }
@@ -1236,18 +1271,41 @@ function emptyMarketData(type) {
   return obj;
 }
 
+function canEditMarket(mk) {
+  if (!currentUser) return false;
+  if (isKoordinator()) return true;
+  return currentUser.role === 'admin' && mk.ownerId === currentUser.id;
+}
+
+function marketOwnerName(mk) {
+  const u = (appState.users || []).find((x) => x.id === mk.ownerId);
+  return u ? u.name : 'Koordinator';
+}
+
+/* Market milik sendiri paling atas, market tim lain sesudahnya */
+function getOrderedMarkets() {
+  const mine = [];
+  const others = [];
+  getMarkets().forEach((mk) => (mk.ownerId && currentUser && mk.ownerId === currentUser.id ? mine : others).push(mk));
+  return { mine, others };
+}
+
 function getMarketForDate(dateISO) {
-  let base = appState.marketByDate[dateISO];
-  if (!base) {
-    // Ambil dari tanggal terakhir supaya angka total tidak diketik ulang
-    const dates = Object.keys(appState.marketByDate).filter((d) => d < dateISO).sort().reverse();
-    const fallback = dates.length ? dates[0] : Object.keys(appState.marketByDate).sort().reverse()[0];
-    base = fallback ? JSON.parse(JSON.stringify(appState.marketByDate[fallback])) : {};
-    Object.values(base).forEach((m) => { if (m) m.earnToday = 0; });
-  }
+  const mbd = appState.marketByDate || {};
   const result = {};
   getMarkets().forEach((mk) => {
-    result[mk.id] = { ...emptyMarketData(mk.type), ...(base[mk.id] || {}) };
+    const exact = mbd[`${dateISO}|${mk.id}`];
+    let values = exact;
+    if (!values) {
+      // Ambil angka terakhir market ini supaya total tidak diketik ulang
+      const suffix = `|${mk.id}`;
+      const earlier = Object.keys(mbd)
+        .filter((k) => k.endsWith(suffix) && k.slice(0, -suffix.length) < dateISO)
+        .sort();
+      const last = earlier.length ? mbd[earlier[earlier.length - 1]] : null;
+      values = last ? { ...last, earnToday: 0 } : {};
+    }
+    result[mk.id] = { ...emptyMarketData(mk.type), ...values };
   });
   return result;
 }
@@ -1276,27 +1334,14 @@ function updatePanoramaTotalDisplay() {
   document.getElementById('panorama-total-display').textContent = formatMoney(total);
 }
 
-function renderMarketAndNotes() {
-  document.getElementById('market-date-subtitle').textContent =
-    `Tanggal: ${formatDateIndo(selectedDate)} (otomatis masuk ke Laporan Discord)`;
-
-  const data = getMarketForDate(selectedDate);
-  const container = document.getElementById('market-cards-container');
-  container.innerHTML = '';
-  const markets = getMarkets();
-  if (markets.length === 0) {
-    container.innerHTML = '<div class="empty-state">Belum ada market. Tambahkan di ⚙️ Pengaturan.</div>';
-  }
-  markets.forEach((mk) => {
-    const type = MARKET_TYPES[mk.type] || MARKET_TYPES.toko;
-    const values = data[mk.id];
-    const card = document.createElement('div');
-    card.className = 'market-card';
-    card.style.setProperty('--market-color', mk.color || '#8b85ff');
-    card.style.setProperty('--market-text', pickTextColor(mk.color));
-    card.innerHTML = `
+function marketCardHTML(mk, values, editable) {
+  const type = MARKET_TYPES[mk.type] || MARKET_TYPES.toko;
+  return `
       <div class="market-card-head">
-        <h3>${escapeHTML(mk.icon || '🛒')} ${escapeHTML(mk.name)}</h3>
+        <div class="market-head-row">
+          <h3>${escapeHTML(mk.icon || '🛒')} ${escapeHTML(mk.name)}</h3>
+          <span class="market-owner-chip">${editable ? '✏️' : '👀'} ${escapeHTML(marketOwnerName(mk))}</span>
+        </div>
         ${mk.url ? `<a href="${escapeHTML(mk.url)}" target="_blank" rel="noopener" class="market-link-text">${escapeHTML(mk.url)}</a>` : ''}
       </div>
       <div class="market-fields-grid">
@@ -1304,11 +1349,56 @@ function renderMarketAndNotes() {
           <div class="form-group">
             <label class="form-label">${label}</label>
             <input type="number" min="0" ${key.startsWith('earn') ? 'step="0.01"' : ''} class="input"
-              data-market="${mk.id}" data-field="${key}" value="${values[key] ?? 0}" />
+              data-market="${mk.id}" data-field="${key}" value="${values[key] ?? 0}" ${editable ? '' : 'disabled'} />
           </div>`).join('')}
       </div>`;
+}
+
+function renderMarketAndNotes() {
+  document.getElementById('market-date-subtitle').textContent =
+    `Tanggal: ${formatDateIndo(selectedDate)} (otomatis masuk ke Laporan Discord)`;
+
+  const data = getMarketForDate(selectedDate);
+  const container = document.getElementById('market-cards-container');
+  container.innerHTML = '';
+  const { mine, others } = getOrderedMarkets();
+  const koor = isKoordinator();
+  const addCard = (mk) => {
+    const editable = canEditMarket(mk);
+    const card = document.createElement('div');
+    card.className = `market-card ${editable ? '' : 'market-card-readonly'}`;
+    card.style.setProperty('--market-color', mk.color || '#8b85ff');
+    card.style.setProperty('--market-text', pickTextColor(mk.color));
+    card.innerHTML = marketCardHTML(mk, data[mk.id], editable);
     container.appendChild(card);
-  });
+  };
+  const addHeading = (text) => {
+    const h = document.createElement('div');
+    h.className = 'market-section-title';
+    h.textContent = text;
+    container.appendChild(h);
+  };
+
+  if (getMarkets().length === 0) {
+    container.innerHTML = `<div class="empty-state">Belum ada market.${koor ? ' Tambahkan di ⚙️ Pengaturan.' : ' Koordinator bisa menambahkannya.'}</div>`;
+  } else if (koor) {
+    getMarkets().forEach(addCard);
+  } else {
+    if (mine.length) {
+      addHeading('✏️ Market tanggung jawabmu');
+      mine.forEach(addCard);
+    } else {
+      addHeading('Belum ada market yang ditugaskan padamu. Hubungi Koordinator.');
+    }
+    if (others.length) {
+      addHeading('👀 Market tim lain (hanya dilihat)');
+      others.forEach(addCard);
+    }
+  }
+  const anyEditable = getMarkets().some(canEditMarket);
+  ['save-market-btn', 'save-market-btn-bottom'].forEach((id) =>
+    document.getElementById(id).classList.toggle('hidden', !anyEditable)
+  );
   container.querySelectorAll('input[data-field="earnMonth"]').forEach((inp) => {
     inp.addEventListener('input', updatePanoramaTotalDisplay);
   });
@@ -1321,13 +1411,17 @@ function renderMarketAndNotes() {
 
 function saveMarket() {
   if (!canAccessMarket()) return;
-  const data = {};
-  getMarkets().forEach((mk) => { data[mk.id] = emptyMarketData(mk.type); });
-  document.querySelectorAll('#market-cards-container input[data-market]').forEach((inp) => {
-    const id = inp.dataset.market;
-    if (data[id]) data[id][inp.dataset.field] = Number(inp.value || 0);
+  let saved = 0;
+  getMarkets().forEach((mk) => {
+    if (!canEditMarket(mk)) return;
+    const values = emptyMarketData(mk.type);
+    document.querySelectorAll(`#market-cards-container input[data-market="${mk.id}"]`).forEach((inp) => {
+      values[inp.dataset.field] = Number(inp.value || 0);
+    });
+    appState.marketByDate[`${selectedDate}|${mk.id}`] = values;
+    saved++;
   });
-  appState.marketByDate[selectedDate] = data;
+  if (!saved) return;
   syncToCloudIfConfigured();
   renderDailyTasks();
   showToast('Data Market tersimpan! 💾');
@@ -1369,6 +1463,12 @@ function renderMarketConfigList() {
             ${Object.entries(MARKET_TYPES).map(([k, t]) => `<option value="${k}" ${mk.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}
           </select>
         </div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Penanggung jawab</label>
+          <select class="select input cfg-owner">
+            <option value="">Koordinator (tanpa admin khusus)</option>
+            ${(appState.users || []).filter((u) => u.role === 'admin').map((u) => `<option value="${escapeHTML(u.id)}" ${mk.ownerId === u.id ? 'selected' : ''}>${escapeHTML(u.name)} (Admin)</option>`).join('')}
+          </select>
+        </div>
         <div class="form-group" style="grid-column: 1 / -1; margin-bottom:0;"><label class="form-label">Warna Card</label>
           <div class="color-swatches">
             ${MARKET_COLOR_PRESETS.map((c) => `<button type="button" class="swatch ${c.toLowerCase() === (mk.color || '').toLowerCase() ? 'active' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}
@@ -1381,6 +1481,7 @@ function renderMarketConfigList() {
       mk.name = row.querySelector('.cfg-name').value;
       mk.url = row.querySelector('.cfg-url').value.trim();
       mk.type = row.querySelector('.cfg-type').value;
+      mk.ownerId = row.querySelector('.cfg-owner').value;
     };
     row.querySelectorAll('input:not(.cfg-color), select').forEach((el) => el.addEventListener('input', () => {
       sync();
@@ -1485,15 +1586,15 @@ function renderRoutinesAndSettings() {
     });
   }
 
-  document.getElementById('sheets-url-input').value = getSheetsUrl();
+  // Koneksi Google Sheets: khusus Koordinator (dan tidak di Mode Tamu)
+  document.getElementById('sheets-panel').classList.toggle('hidden', !isKoordinator() || guestMode);
+  document.getElementById('sheets-url-input').value = getSheetsUrl() || '(belum tersambung — Mode Lokal)';
+  document.getElementById('invite-link-input').value = getSheetsUrl() ? inviteLink() : '';
   setSyncStatus(describeLastSync());
-  document.getElementById('reset-demo-btn').textContent = getSheetsUrl()
-    ? '⬇️ Muat Ulang dari Google Sheets'
-    : 'Reset Data Demo';
 
   // Pengaturan Market
-  document.getElementById('market-settings-panel').classList.toggle('hidden', !canAccessMarket());
-  if (canAccessMarket()) {
+  document.getElementById('market-settings-panel').classList.toggle('hidden', !isKoordinator());
+  if (isKoordinator()) {
     marketConfigDraft = JSON.parse(JSON.stringify(getMarkets()));
     renderMarketConfigList();
   }
@@ -1512,7 +1613,10 @@ function renderRoutinesAndSettings() {
             <div class="task-title">${escapeHTML(u.name)}</div>
             <div class="task-desc">ID: <code>${escapeHTML(u.id)}</code></div>
           </div>
-          <span class="badge badge-${u.role}">${roleShortLabel(u.role)}</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="badge badge-${u.role}">${roleShortLabel(u.role)}</span>
+            ${u.id !== currentUser.id ? '<button type="button" class="btn btn-ghost btn-sm del-member-btn" title="Hapus anggota">🗑</button>' : ''}
+          </div>
         </div>
         <div style="display:flex; gap:6px; margin-top:6px;">
           <input type="password" class="input new-pass-input" placeholder="Password baru..." />
@@ -1541,9 +1645,152 @@ function renderRoutinesAndSettings() {
         await syncToCloudIfConfigured();
         showToast(`Password ${u.name} berhasil diperbarui`);
       });
+      const delBtn = card.querySelector('.del-member-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          if (delBtn.dataset.confirm !== '1') {
+            delBtn.dataset.confirm = '1';
+            delBtn.textContent = 'Yakin hapus?';
+            delBtn.classList.add('btn-danger-soft');
+            setTimeout(() => {
+              if (delBtn.isConnected) {
+                delBtn.dataset.confirm = '';
+                delBtn.textContent = '🗑';
+                delBtn.classList.remove('btn-danger-soft');
+              }
+            }, 3500);
+            return;
+          }
+          appState.users = appState.users.filter((x) => x.id !== u.id);
+          (appState.markets || []).forEach((m) => { if (m.ownerId === u.id) m.ownerId = ''; });
+          syncToCloudIfConfigured();
+          renderRoutinesAndSettings();
+          showToast(`${u.name} dihapus dari tim. Task-nya tetap ada.`);
+        });
+      }
       usersList.appendChild(card);
     });
   }
+}
+
+/* ---------- Anggota tim ---------- */
+async function addMember() {
+  const msg = document.getElementById('new-member-msg');
+  const say = (t, ok = false) => { msg.textContent = t; msg.className = `form-hint ${ok ? 'hint-ok' : 'hint-error'}`; };
+  const name = document.getElementById('new-member-name').value.trim();
+  const id = document.getElementById('new-member-id').value.trim().toLowerCase();
+  const role = document.getElementById('new-member-role').value;
+  const pass = document.getElementById('new-member-pass').value.trim();
+  if (!name) return say('Isi nama anggota.');
+  if (!/^[a-z0-9._-]{3,20}$/.test(id)) return say('User ID 3–20 karakter: huruf kecil, angka, titik, - atau _ (tanpa spasi).');
+  if (appState.users.some((u) => u.id === id)) return say('User ID itu sudah dipakai.');
+  if (pass.length < 6) return say('Password awal minimal 6 karakter.');
+  appState.users.push({ id, name, role, passwordHash: await hashPassword(pass) });
+  addPasswordLog(id);
+  ['new-member-name', 'new-member-id', 'new-member-pass'].forEach((x) => (document.getElementById(x).value = ''));
+  syncToCloudIfConfigured();
+  renderRoutinesAndSettings();
+  say(`✅ ${name} ditambahkan sebagai ${roleShortLabel(role)}. Kirim ID & password awalnya lewat pesan pribadi.`, true);
+}
+
+/* ---------- Mode Tamu ---------- */
+
+async function enterGuestMode(role) {
+  guestMode = true;
+  clearTimeout(syncTimer);
+  appState = ensureStateShape(await createDefaultState());
+  const demo = appState.users.find((u) => u.role === role) || appState.users[0];
+  currentUser = { id: demo.id, name: demo.name, role: demo.role };
+  document.getElementById('guest-banner').classList.remove('hidden');
+  generateRoutinesForDate(getTodayISO(), true);
+  enterApp();
+  showToast(`Mode Tamu: melihat sebagai ${roleShortLabel(role)}`);
+}
+
+/* ---------- Database tim (tim lain bisa pakai spreadsheet sendiri) ---------- */
+function defaultSheetsUrl() {
+  return (window.STUDIO_CONFIG && window.STUDIO_CONFIG.sheetsUrl) || '';
+}
+
+function inviteLink() {
+  const base = location.origin + location.pathname;
+  return getSheetsUrl() === defaultSheetsUrl() ? base : `${base}?db=${encodeURIComponent(getSheetsUrl())}`;
+}
+
+function updateTeamLabel() {
+  const url = getSheetsUrl();
+  const el = document.getElementById('team-label');
+  if (!el) return;
+  if (!url) el.textContent = 'Database: lokal (offline)';
+  else if (url === defaultSheetsUrl()) el.textContent = 'Database: tim bawaan';
+  else el.textContent = `Database: tim lain (…${url.replace(/\/exec$/, '').slice(-6)})`;
+}
+
+async function switchTeam(url) {
+  const def = defaultSheetsUrl();
+  if (!url || url === def) localStorage.removeItem(SHEETS_URL_KEY);
+  else localStorage.setItem(SHEETS_URL_KEY, url);
+  // Bersihkan data tim sebelumnya dari perangkat ini
+  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(LAST_SYNC_KEY);
+  saveSnapshot(null);
+  appState = ensureStateShape(await createEmptyState());
+  saveLocalState();
+  updateTeamLabel();
+  document.getElementById('login-mode-label').textContent = getSheetsUrl() ? '☁️ Tersambung Google Sheets' : 'Mode: Lokal';
+}
+
+/** Data awal tanpa contoh (untuk tim baru) */
+async function createEmptyState() {
+  const base = await createDefaultState();
+  return {
+    ...base,
+    users: [],
+    kpis: [],
+    weeklyTasks: [],
+    dailyTasks: [],
+    routineTemplates: [],
+    markets: [],
+    marketByDate: {},
+    notesByDate: {},
+    passwordLog: {},
+  };
+}
+
+function showSetupForm(show) {
+  document.getElementById('setup-form').classList.toggle('hidden', !show);
+  document.getElementById('login-form').classList.toggle('hidden', show);
+  document.querySelector('.login-extra').classList.toggle('hidden', show);
+}
+
+async function createFirstKoordinator(e) {
+  e.preventDefault();
+  const msg = document.getElementById('setup-msg');
+  const say = (t) => { msg.textContent = t; msg.className = 'form-hint hint-error'; };
+  const name = document.getElementById('setup-name').value.trim();
+  const id = document.getElementById('setup-id').value.trim().toLowerCase();
+  const pass = document.getElementById('setup-pass').value.trim();
+  const pass2 = document.getElementById('setup-pass2').value.trim();
+  if (!name) return say('Isi nama.');
+  if (!/^[a-z0-9._-]{3,20}$/.test(id)) return say('User ID 3–20 karakter: huruf kecil, angka, titik, - atau _.');
+  if (pass.length < 6) return say('Password minimal 6 karakter.');
+  if (pass !== pass2) return say('Ulangi password belum sama.');
+  const hash = await hashPassword(pass);
+  appState = ensureStateShape(await createEmptyState());
+  appState.users = [{ id, name, role: 'koordinator', passwordHash: hash }];
+  saveSnapshot(null);
+  saveLocalState();
+  currentUser = { id, name, role: 'koordinator' };
+  setSession(currentUser, hash);
+  const ok = await runSync({ quiet: true });
+  if (!ok) {
+    currentUser = null;
+    localStorage.removeItem(SESSION_KEY);
+    return say('Gagal menyimpan ke database. Cek koneksi / URL database lalu coba lagi.');
+  }
+  showSetupForm(false);
+  enterApp();
+  showToast('Tim baru siap! Tambahkan anggota di ⚙️ Pengaturan.');
 }
 
 /* ---------- Ganti password sendiri & riwayatnya ---------- */
@@ -1905,7 +2152,9 @@ function buildDiscordReportText() {
   const data = getMarketForDate(selectedDate);
   const panoramaTotal = getPanoramaTotal(data);
   const blocks = {};
-  getMarkets().forEach((mk) => { blocks[mk.id] = buildMarketBlock(mk, data[mk.id], monthName); });
+  // Koordinator melaporkan semua market; Admin hanya market tanggung jawabnya
+  const reportMarkets = isKoordinator() ? getMarkets() : getOrderedMarkets().mine;
+  reportMarkets.forEach((mk) => { blocks[mk.id] = buildMarketBlock(mk, data[mk.id], monthName); });
   const allBlocks = Object.values(blocks).join('\n\n');
 
   const notes = getNotesForDate(selectedDate);
@@ -2018,6 +2267,11 @@ async function handleLogin(e) {
   submitBtn.disabled = false;
   submitBtn.textContent = 'Masuk ke Dashboard';
 
+  if (result.mode === 'empty') {
+    showSetupForm(true);
+    return;
+  }
+
   let matched = null;
   if (result.mode === 'server') {
     matched = result.user;
@@ -2064,6 +2318,10 @@ function enterApp() {
 }
 
 function logout() {
+  if (guestMode) {
+    location.reload(); // keluar Mode Tamu: kembali ke data asli
+    return;
+  }
   closeDrawer();
   currentUser = null;
   localStorage.removeItem(SESSION_KEY);
@@ -2076,6 +2334,14 @@ function logout() {
 async function init() {
   const savedTheme = localStorage.getItem(THEME_KEY) || 'light';
   applyTheme(savedTheme);
+
+  // Link undangan tim: ?db=<URL Apps Script>
+  const params = new URLSearchParams(location.search);
+  const dbParam = params.get('db');
+  if (dbParam && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(dbParam) && dbParam !== getSheetsUrl()) {
+    await switchTeam(dbParam);
+  }
+  if (dbParam) history.replaceState(null, '', location.pathname);
 
   const existing = loadLocalState();
   if (existing) {
@@ -2123,6 +2389,38 @@ async function init() {
   enhancePasswordInputs();
   new MutationObserver(() => enhancePasswordInputs()).observe(document.body, { childList: true, subtree: true });
   document.getElementById('save-my-pass-btn').addEventListener('click', changeMyPassword);
+
+  // Mode Tamu, ganti database tim, akun Koordinator pertama, anggota
+  updateTeamLabel();
+  document.getElementById('guest-toggle-btn').addEventListener('click', () =>
+    document.getElementById('guest-roles').classList.toggle('hidden')
+  );
+  document.querySelectorAll('[data-guest-role]').forEach((b) =>
+    b.addEventListener('click', () => enterGuestMode(b.dataset.guestRole))
+  );
+  document.getElementById('guest-exit-btn').addEventListener('click', logout);
+  document.getElementById('team-toggle-btn').addEventListener('click', () => {
+    document.getElementById('team-box').classList.toggle('hidden');
+    document.getElementById('team-url-input').value = getSheetsUrl() === defaultSheetsUrl() ? '' : getSheetsUrl();
+  });
+  document.getElementById('team-save-btn').addEventListener('click', async () => {
+    const url = document.getElementById('team-url-input').value.trim();
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+      showToast('URL harus berbentuk https://script.google.com/macros/s/…/exec');
+      return;
+    }
+    await switchTeam(url);
+    document.getElementById('team-box').classList.add('hidden');
+    showToast('Database tim diganti. Silakan login.');
+  });
+  document.getElementById('team-default-btn').addEventListener('click', async () => {
+    await switchTeam('');
+    document.getElementById('team-box').classList.add('hidden');
+    showToast('Kembali ke database tim bawaan.');
+  });
+  document.getElementById('setup-form').addEventListener('submit', createFirstKoordinator);
+  document.getElementById('setup-cancel').addEventListener('click', () => showSetupForm(false));
+  document.getElementById('add-member-btn').addEventListener('click', addMember);
 
   // Auth & Theme
   document.getElementById('login-form').addEventListener('submit', handleLogin);
@@ -2204,7 +2502,7 @@ async function init() {
   document.getElementById('add-market-btn').addEventListener('click', () => {
     const used = marketConfigDraft.map((m) => m.color);
     const color = MARKET_COLOR_PRESETS.find((c) => !used.includes(c)) || MARKET_COLOR_PRESETS[0];
-    marketConfigDraft.push({ id: uid('mk'), name: '', url: '', color, type: 'toko', icon: '🛒' });
+    marketConfigDraft.push({ id: uid('mk'), name: '', url: '', color, type: 'toko', icon: '🛒', ownerId: '' });
     renderMarketConfigList();
     const inputs = document.querySelectorAll('#market-config-list .cfg-name');
     if (inputs.length) inputs[inputs.length - 1].focus();
@@ -2283,25 +2581,15 @@ async function init() {
   });
 
   // Google Sheets & Demo Reset Settings
-  document.getElementById('save-sheets-url-btn').addEventListener('click', async () => {
-    const url = document.getElementById('sheets-url-input').value.trim();
-    const configured = (window.STUDIO_CONFIG && window.STUDIO_CONFIG.sheetsUrl) || '';
-    if (url === configured) localStorage.removeItem(SHEETS_URL_KEY);
-    else localStorage.setItem(SHEETS_URL_KEY, url);
-    saveSnapshot(null); // tujuan baru: ambil data dari sana dulu
-    if (url) {
-      const ok = await runSync({ quiet: false });
-      if (!ok) showToast('URL disimpan, tapi belum bisa tersambung. Cek URL-nya.');
-    } else {
-      setSyncStatus(describeLastSync());
-      showToast('Kembali ke Mode Lokal');
-    }
+  document.getElementById('copy-invite-btn').addEventListener('click', async () => {
+    const ok = await copyText(document.getElementById('invite-link-input').value);
+    showToast(ok ? 'Link anggota di-copy 📋' : 'Gagal copy, salin manual dari kolomnya');
   });
 
   document.getElementById('sync-now-btn').addEventListener('click', () => runSync({ quiet: false }));
 
   document.getElementById('reset-demo-btn').addEventListener('click', async () => {
-    if (getSheetsUrl()) {
+    if (getSheetsUrl() && !guestMode) {
       saveSnapshot(null);
       await runSync({ quiet: false });
       renderAll();

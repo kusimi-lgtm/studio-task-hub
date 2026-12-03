@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -43,6 +43,38 @@
         <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">Masuk ke Dashboard</button>
       </form>
 
+      <!-- Database kosong: buat akun Koordinator pertama -->
+      <form id="setup-form" class="hidden">
+        <div class="setup-note">🎉 Database tim ini masih kosong. Buat akun <strong>Koordinator</strong> pertama untuk timmu.</div>
+        <div class="form-group"><label class="form-label" for="setup-name">Nama</label><input id="setup-name" class="input" required placeholder="Contoh: Sari" /></div>
+        <div class="form-group"><label class="form-label" for="setup-id">User ID</label><input id="setup-id" class="input" required placeholder="huruf kecil tanpa spasi, contoh: sari" autocapitalize="off" /></div>
+        <div class="form-group"><label class="form-label" for="setup-pass">Password</label><input id="setup-pass" class="input" type="password" required placeholder="Minimal 6 karakter" autocomplete="new-password" /></div>
+        <div class="form-group"><label class="form-label" for="setup-pass2">Ulangi password</label><input id="setup-pass2" class="input" type="password" required autocomplete="new-password" /></div>
+        <div id="setup-msg" class="form-hint"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Buat Tim & Masuk</button>
+        <button type="button" id="setup-cancel" class="btn btn-ghost btn-sm" style="width:100%; margin-top:6px;">Batal</button>
+      </form>
+
+      <div class="login-extra">
+        <button id="guest-toggle-btn" type="button" class="btn btn-secondary btn-sm" style="width:100%;">👀 Coba Mode Tamu (contoh data)</button>
+        <div id="guest-roles" class="guest-roles hidden">
+          <span>Lihat sebagai:</span>
+          <button type="button" class="filter-pill" data-guest-role="koordinator">Koordinator</button>
+          <button type="button" class="filter-pill" data-guest-role="admin">Admin</button>
+          <button type="button" class="filter-pill" data-guest-role="ilustrator">Ilustrator</button>
+        </div>
+        <button id="team-toggle-btn" type="button" class="btn btn-ghost btn-sm" style="width:100%;">🏢 <span id="team-label">Database: tim bawaan</span> · Ganti</button>
+        <div id="team-box" class="team-box hidden">
+          <label class="form-label" for="team-url-input">URL database tim (Apps Script …/exec)</label>
+          <input id="team-url-input" class="input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          <p class="section-subtitle" style="margin:6px 0 8px;">Data perangkat ini dibersihkan saat pindah tim, lalu diambil dari database tim yang baru.</p>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="team-save-btn" type="button" class="btn btn-primary btn-sm">Pakai Database Ini</button>
+            <button id="team-default-btn" type="button" class="btn btn-ghost btn-sm">Kembali ke Tim Bawaan</button>
+          </div>
+        </div>
+      </div>
+
       <div class="login-footer">
         <span id="login-mode-label">Mode: Lokal</span>
         <button id="login-theme-toggle" type="button" class="btn btn-ghost btn-sm">🌙 Gelap</button>
@@ -73,6 +105,11 @@
           </button>
         </div>
       </header>
+
+      <div id="guest-banner" class="guest-banner hidden">
+        👀 <strong>Mode Tamu</strong> · contoh data, tidak disimpan &amp; tidak tersambung ke database.
+        <button id="guest-exit-btn" type="button" class="btn btn-ghost btn-sm">Keluar</button>
+      </div>
 
       <main class="main-content">
 
@@ -204,7 +241,7 @@
               <span>💰 Panorama Earn Total (Bulan Ini)</span>
               <strong id="panorama-total-display">$0</strong>
             </div>
-            <p class="section-subtitle" style="margin-top:10px;">Nama, link, dan warna market bisa diubah di menu nama kanan atas → ⚙️ Pengaturan.</p>
+            <p class="section-subtitle" id="market-config-hint" style="margin-top:10px;">Nama, link, warna, dan penanggung jawab market bisa diatur di menu nama kanan atas → ⚙️ Pengaturan.</p>
             <div style="display:flex; justify-content:space-between; gap:8px; margin-top:14px;">
               <button id="back-to-tasks-btn-bottom" class="btn btn-secondary btn-sm" type="button">← Kembali ke Task</button>
               <button id="save-market-btn-bottom" class="btn btn-primary btn-sm" type="button">💾 Simpan Market</button>
@@ -244,20 +281,27 @@
             </div>
           </div>
 
-          <div class="panel-card">
-            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">☁️ Koneksi Google Sheets (Google Drive)</h3>
+          <div class="panel-card" id="sheets-panel">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">☁️ Koneksi Google Sheets (Khusus Koordinator)</h3>
             <p class="section-subtitle" style="margin-bottom: 14px;">
-              Data tim tersimpan di Google Sheet studio dan sinkron otomatis: saat login, saat aplikasi dibuka lagi, setiap 1 menit, dan setiap ada perubahan. URL sudah terpasang di aplikasi, jadi biasanya tidak perlu diubah.
+              Data tim tersimpan di Google Sheet milik tim dan sinkron otomatis: saat login, saat aplikasi dibuka lagi, setiap 1 menit, dan setiap ada perubahan.
             </p>
+            <div class="sync-status-pill" id="sync-status-text">💾 Mode Lokal</div>
             <div class="form-group">
-              <div class="sync-status-pill" id="sync-status-text">💾 Mode Lokal</div>
-              <label class="form-label" for="sheets-url-input">Google Apps Script Web App URL</label>
-              <input id="sheets-url-input" class="input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+              <label class="form-label" for="sheets-url-input">Database tim ini (URL Apps Script)</label>
+              <input id="sheets-url-input" class="input" type="url" readonly />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="invite-link-input">Link untuk anggota tim</label>
+              <div style="display:flex; gap:6px;">
+                <input id="invite-link-input" class="input" readonly />
+                <button id="copy-invite-btn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+              </div>
+              <p class="section-subtitle" style="margin-top:6px;">Bagikan hanya lewat pesan pribadi. Link ini otomatis membuka database tim ini; anggota tetap perlu ID & password.</p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button id="save-sheets-url-btn" class="btn btn-primary btn-sm" type="button">Simpan & Sinkronkan</button>
               <button id="sync-now-btn" class="btn btn-secondary btn-sm" type="button">🔄 Sinkronkan Sekarang</button>
-              <button id="reset-demo-btn" class="btn btn-ghost btn-sm" type="button">Reset Data Demo</button>
+              <button id="reset-demo-btn" class="btn btn-ghost btn-sm" type="button">⬇️ Muat Ulang dari Google Sheets</button>
             </div>
           </div>
 
@@ -274,11 +318,22 @@
           </div>
 
           <div class="panel-card" id="users-manager-panel">
-            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">🔐 Manajemen Password Tim (Khusus Koordinator)</h3>
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">👥 Anggota & Password Tim (Khusus Koordinator)</h3>
             <p class="section-subtitle" style="margin-bottom: 14px;">
               Ubah password anggota tim (misalnya kalau ada yang lupa). Tekan 👁 untuk memastikan ejaannya sebelum menyimpan.
             </p>
             <div id="users-password-list" class="cards-grid"></div>
+            <h4 style="font-size: 0.92rem; font-weight: 700; margin: 18px 0 8px;">➕ Tambah Anggota</h4>
+            <div class="member-form">
+              <div class="form-group"><label class="form-label" for="new-member-name">Nama</label><input id="new-member-name" class="input" placeholder="Contoh: Rani" /></div>
+              <div class="form-group"><label class="form-label" for="new-member-id">User ID</label><input id="new-member-id" class="input" placeholder="huruf kecil, contoh: rani" autocapitalize="off" /></div>
+              <div class="form-group"><label class="form-label" for="new-member-role">Role</label>
+                <select id="new-member-role" class="select input"><option value="admin">Admin</option><option value="ilustrator">Ilustrator</option><option value="koordinator">Koordinator</option></select>
+              </div>
+              <div class="form-group"><label class="form-label" for="new-member-pass">Password awal</label><input id="new-member-pass" class="input" type="password" placeholder="Minimal 6 karakter" autocomplete="new-password" /></div>
+            </div>
+            <div id="new-member-msg" class="form-hint"></div>
+            <button id="add-member-btn" class="btn btn-primary btn-sm" type="button">+ Tambah Anggota</button>
             <h4 style="font-size: 0.92rem; font-weight: 700; margin: 18px 0 8px;">🕘 Riwayat Ganti Password</h4>
             <div id="password-log-list" class="pw-log-list"></div>
           </div>
@@ -389,7 +444,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="config.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

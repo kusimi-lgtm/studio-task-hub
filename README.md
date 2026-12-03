@@ -69,6 +69,12 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v14
+- Market punya penanggung jawab (Admin). Admin hanya bisa mengisi market miliknya (tampil paling atas); market lain hanya dilihat. Laporan Discord Admin berisi market miliknya.
+- Tambah/ubah market, koneksi Google Sheets, dan kelola anggota khusus Koordinator. Koordinator bisa menambah & menghapus anggota.
+- Mode Tamu: coba aplikasi dengan data contoh, tanpa menyimpan & tanpa database.
+- Tim lain: masukkan URL database sendiri di halaman login (atau buka link undangan `?db=`). Database kosong → buat akun Koordinator pertama.
+
 ### v13
 - Ikon 👁 untuk melihat ketikan password (login, ganti password).
 - Semua anggota bisa ganti password sendiri; Koordinator melihat riwayatnya (bukan isi password).
@@ -86,3 +92,13 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 - **Laporan Market**: kartu lebih jelas dengan warna tiap market, tombol **← Kembali ke Task** di atas (ikut menempel saat di-scroll) dan di bawah.
 - **⚙️ Pengaturan → Pengaturan Market**: ubah nama, link, ikon, jenis isian (Komisi/Toko), dan warna kartu; bisa **+ Tambah Market** (Ko-fi, Fiverr, dll.). Semua market otomatis masuk laporan Discord lewat `{{market_blocks}}`.
 - Setelah login, aplikasi selalu mulai dari Task Harian.
+
+---
+
+## 6. Dipakai Tim Lain (Database Sendiri)
+1. Tim baru membuat Spreadsheet + Apps Script sendiri (bagian 3, langkah 1–4) di akun Google mereka.
+2. Buka aplikasi → halaman login → **🏢 Database · Ganti** → tempel URL Apps Script mereka → **Pakai Database Ini**.
+3. Login dengan ID/password apa saja → muncul form **Buat akun Koordinator pertama** → isi.
+4. Koordinator menambah anggota di ⚙️ Pengaturan, lalu membagikan **Link untuk anggota tim** (berisi `?db=`) lewat pesan pribadi.
+
+Data setiap tim hanya ada di spreadsheet milik tim itu sendiri.
