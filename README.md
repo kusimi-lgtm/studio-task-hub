@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v18
+- Tombol **🗑 Hapus** di jendela Edit (task harian, task mingguan, KPI, template rutin); klik 2x untuk yakin.
+- Perbaikan: task rutin yang dihapus tidak muncul lagi saat aplikasi dibuka ulang.
+
 ### v17
 - Template task rutin bisa diedit (task rutin hari ini yang belum dicentang ikut berubah).
 - Tombol ↑ ↓ untuk mengatur urutan prioritas task harian & mingguan; laporan mengikuti urutan.

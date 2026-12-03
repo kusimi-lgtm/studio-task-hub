@@ -753,6 +753,21 @@ function peopleForDisplay(filterKey, items) {
   return list;
 }
 
+/* Task harian yang tampil (task rutin yang dihapus disimpan sebagai tanda "removed" supaya tidak dibuat ulang) */
+function liveDaily() {
+  return appState.dailyTasks.filter((t) => !t.removed);
+}
+
+function removeDailyTask(task) {
+  if (task.routineId) {
+    task.removed = true;
+    task.done = false;
+  } else {
+    appState.dailyTasks = appState.dailyTasks.filter((t) => t.id !== task.id);
+  }
+  syncToCloudIfConfigured();
+}
+
 /* Urutan prioritas: angka "order" kecil = paling atas */
 function byOrder(list) {
   return list
@@ -765,7 +780,7 @@ function byOrder(list) {
 function moveTask(collection, task, dir) {
   const siblings = byOrder(
     appState[collection].filter(
-      (t) => t.assignee === task.assignee && (collection !== 'dailyTasks' || t.date === task.date)
+      (t) => !t.removed && t.assignee === task.assignee && (collection !== 'dailyTasks' || t.date === task.date)
     )
   );
   const idx = siblings.indexOf(task);
@@ -1013,7 +1028,7 @@ function renderDailyTasks() {
   });
 
   const viewport = document.getElementById('daily-tasks-viewport');
-  const visibleToday = appState.dailyTasks.filter(
+  const visibleToday = liveDaily().filter(
     (t) => t.date === selectedDate && canViewItem(t) && (dailyRoleFilter === 'all' || t.assignee === currentUser.id)
   );
   const doneCount = visibleToday.filter((t) => t.done).length;
@@ -1028,7 +1043,7 @@ function renderDailyTasks() {
     heroEarn.textContent = formatMoney(getPanoramaTotal(m));
   }
 
-  const rolesToShow = peopleForDisplay(dailyRoleFilter, appState.dailyTasks.filter((t) => t.date === selectedDate));
+  const rolesToShow = peopleForDisplay(dailyRoleFilter, liveDaily().filter((t) => t.date === selectedDate));
 
   const filterStatus = (t) => {
     if (t.date !== selectedDate) return false;
@@ -1050,7 +1065,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
 
   rolesToShow.forEach((person) => {
     const role = person.role;
-    const tasks = byOrder(appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t)));
+    const tasks = byOrder(liveDaily().filter((t) => belongsTo(t, person) && filterStatus(t)));
     if (tasks.length === 0 && rolesToShow.length > 1) return;
     totalRendered += tasks.length;
 
@@ -1120,8 +1135,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
           wireOrderButtons(card, 'dailyTasks', task, renderDailyTasks);
           card.querySelector('.edit-daily-btn').addEventListener('click', () => openDailyModal(task));
           card.querySelector('.delete-daily-btn').addEventListener('click', () => {
-            appState.dailyTasks = appState.dailyTasks.filter((t) => t.id !== task.id);
-            syncToCloudIfConfigured();
+            removeDailyTask(task);
             renderDailyTasks();
             showToast('Task harian dihapus');
           });
@@ -1181,7 +1195,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
 
   rolesToShow.forEach((person) => {
     const role = person.role;
-    const tasks = byOrder(appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t)));
+    const tasks = byOrder(liveDaily().filter((t) => belongsTo(t, person) && filterStatus(t)));
     const editable = canEditItem({ assignee: person.id, role });
     const doneNum = tasks.filter((t) => t.done).length;
 
@@ -2211,16 +2225,40 @@ function renderAll() {
    Modals (Add / Edit Entities)
    ========================================================================== */
 
-function openEntityModal(title, fieldsHtml, onSubmit) {
+let deletingContext = null;
+
+/** onDelete diisi saat mengedit item yang sudah ada → tombol Hapus muncul (klik 2x untuk yakin) */
+function openEntityModal(title, fieldsHtml, onSubmit, onDelete = null) {
   document.getElementById('entity-modal-title').textContent = title;
   document.getElementById('entity-form-fields').innerHTML = fieldsHtml;
+  const delBtn = document.getElementById('delete-entity-btn');
+  delBtn.classList.toggle('hidden', !onDelete);
+  delBtn.dataset.confirm = '';
+  delBtn.textContent = '🗑 Hapus';
+  delBtn.classList.remove('btn-danger-soft');
+  deletingContext = onDelete;
   document.getElementById('entity-modal').classList.remove('hidden');
   editingContext = onSubmit;
+}
+
+function deleteFromEntityModal() {
+  const btn = document.getElementById('delete-entity-btn');
+  if (!deletingContext) return;
+  if (btn.dataset.confirm !== '1') {
+    btn.dataset.confirm = '1';
+    btn.textContent = 'Yakin hapus? Klik lagi';
+    btn.classList.add('btn-danger-soft');
+    return;
+  }
+  const fn = deletingContext;
+  closeEntityModal();
+  fn();
 }
 
 function closeEntityModal() {
   document.getElementById('entity-modal').classList.add('hidden');
   editingContext = null;
+  deletingContext = null;
 }
 
 function openDailyModal(existing = null, forcedAssignee = null) {
@@ -2263,7 +2301,11 @@ function openDailyModal(existing = null, forcedAssignee = null) {
     syncToCloudIfConfigured();
     renderDailyTasks();
     showToast('Task harian disimpan');
-  });
+  }, existing ? () => {
+    removeDailyTask(existing);
+    renderDailyTasks();
+    showToast('Task harian dihapus');
+  } : null);
 }
 
 function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '') {
@@ -2315,7 +2357,12 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
     syncToCloudIfConfigured();
     renderWeeklyTasks();
     showToast('Task mingguan disimpan');
-  });
+  }, existing ? () => {
+    appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== existing.id);
+    syncToCloudIfConfigured();
+    renderWeeklyTasks();
+    showToast('Task mingguan dihapus');
+  } : null);
 }
 
 function openKPIModal(existing = null) {
@@ -2364,7 +2411,12 @@ function openKPIModal(existing = null) {
     syncToCloudIfConfigured();
     renderKPIs();
     showToast('KPI disimpan');
-  });
+  }, existing ? () => {
+    appState.kpis = appState.kpis.filter((k) => k.id !== existing.id);
+    syncToCloudIfConfigured();
+    renderKPIs();
+    showToast('KPI dihapus');
+  } : null);
 }
 
 function openRoutineModal(existing = null) {
@@ -2391,7 +2443,7 @@ function openRoutineModal(existing = null) {
       assigneeFields(existing, fd.get('assignee'));
       // Task rutin hari ini yang belum selesai ikut diperbarui
       appState.dailyTasks.forEach((t) => {
-        if (t.routineId === existing.id && t.date >= getTodayISO() && !t.done) {
+        if (t.routineId === existing.id && t.date >= getTodayISO() && !t.done && !t.removed) {
           t.title = existing.title;
           t.desc = existing.desc;
           t.assignee = existing.assignee;
@@ -2402,6 +2454,11 @@ function openRoutineModal(existing = null) {
       renderRoutinesAndSettings();
       renderDailyTasks();
       showToast('Template rutin diperbarui');
+    }, () => {
+      appState.routineTemplates = appState.routineTemplates.filter((r) => r.id !== existing.id);
+      syncToCloudIfConfigured();
+      renderRoutinesAndSettings();
+      showToast('Template rutin dihapus (task yang sudah dibuat tetap ada)');
     });
     return;
   }
@@ -2512,7 +2569,7 @@ function timelinePick() {
 function buildTimelineReport() {
   const pick = timelinePick();
   const blocks = sortPeople((appState.users || []).filter((u) => pick.includes(u.id))).map((u) => {
-    const tasks = byOrder(appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === u.id));
+    const tasks = byOrder(liveDaily().filter((t) => t.date === selectedDate && t.assignee === u.id));
     const lines = tasks.length ? tasks.map((t, i) => `${i + 1}. ${t.title}`).join('\n') : '1. (belum ada task)';
     return `${u.name}:\n${lines}`;
   });
@@ -2537,7 +2594,7 @@ function renderPickList(boxId, items, selected, storeKey) {
 }
 
 function buildTaskReport() {
-  const tasks = byOrder(appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === currentUser.id));
+  const tasks = byOrder(liveDaily().filter((t) => t.date === selectedDate && t.assignee === currentUser.id));
   const notes = getNotesForDate(selectedDate);
   return fillTemplate(getReportTemplate('task'), {
     ...baseVars(),
@@ -3036,6 +3093,7 @@ async function init() {
   // Entity Modal
   document.getElementById('close-entity-modal').addEventListener('click', closeEntityModal);
   document.getElementById('cancel-entity-modal').addEventListener('click', closeEntityModal);
+  document.getElementById('delete-entity-btn').addEventListener('click', deleteFromEntityModal);
   document.getElementById('entity-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (editingContext) {

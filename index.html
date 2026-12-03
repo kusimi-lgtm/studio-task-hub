@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -398,6 +398,7 @@
       <form id="entity-form">
         <div id="entity-form-fields"></div>
         <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+          <button type="button" id="delete-entity-btn" class="btn btn-ghost btn-delete-entity hidden">🗑 Hapus</button>
           <button type="button" id="cancel-entity-modal" class="btn btn-secondary">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan</button>
         </div>
@@ -521,7 +522,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="config.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

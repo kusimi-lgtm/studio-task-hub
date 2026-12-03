@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v16)
+ * Studio Task Hub — Google Apps Script Backend (v18)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -80,7 +80,7 @@ function writeReadableViews(ss, state) {
   const daily = getOrCreateSheet(ss, SHEET_NAMES.DAILY_LOG, dailyHeaders);
   const dailyRows = [dailyHeaders].concat(
     (state.dailyTasks || [])
-      .slice()
+      .filter((t) => !t.removed) // task rutin yang dihapus tidak ditampilkan
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .map((t) => [t.id, t.date, t.role, t.title, t.desc || '', t.done ? 'YA' : 'BELUM', t.isRoutine ? 'YA' : 'TIDAK'])
   );
@@ -368,5 +368,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply({ ok: true, app: 'Studio Task Hub', version: 16 });
+  return reply({ ok: true, app: 'Studio Task Hub', version: 18 });
 }

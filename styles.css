@@ -1592,3 +1592,6 @@ button, input, select, textarea {
 .timeline-pick-list label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; padding: 6px 10px; border-radius: 999px; background: var(--bg-surface-alt); cursor: pointer; }
 
 .toggle-row { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+
+/* v18 — hapus dari jendela edit */
+.btn-delete-entity { margin-right: auto; color: var(--danger); }
