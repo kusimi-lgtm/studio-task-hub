@@ -1598,3 +1598,18 @@ button, input, select, textarea {
 
 /* v20 — WhatsApp mentor */
 .btn-wa { background: #25d366 !important; color: #08391c !important; border-color: transparent !important; font-weight: 700; }
+
+
+/* v21 — timeline */
+.tl-controls { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.tl-controls .input { flex: 1; min-width: 150px; }
+.tl-day-label { display: flex; gap: 8px; align-items: center; margin: 4px 2px 10px; font-size: 0.95rem; }
+.tl-list { display: flex; flex-direction: column; gap: 6px; }
+.tl-item { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border-color); }
+.tl-item.is-done .tl-title { text-decoration: line-through; opacity: 0.6; }
+.tl-title { flex: 1; font-weight: 600; font-size: 0.9rem; }
+.tl-note { font-size: 0.78rem; color: var(--text-secondary); font-style: normal; font-weight: 500; }
+.tl-upcoming-title { font-size: 1rem; font-weight: 800; margin: 22px 2px 10px; }
+.tl-up-day { padding: 10px 12px; border-radius: 14px; background: var(--bg-surface-alt); margin-bottom: 8px; }
+.tl-up-date { background: none; border: none; padding: 0; font-weight: 800; color: var(--text-primary); cursor: pointer; margin-bottom: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.tl-up-item { font-size: 0.86rem; }

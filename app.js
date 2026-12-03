@@ -156,6 +156,13 @@ function formatDateIndo(isoDate) {
   });
 }
 
+/** Tanggal untuk TAMPILAN (ikut bahasa tampilan). Laporan tetap pakai formatDateIndo. */
+function fmtUIDate(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 function formatMonthIndo(isoDate) {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -639,6 +646,7 @@ async function runSync({ quiet = true } = {}) {
         setSession(currentUser, session.pendingHash);
       }
       if (during.length) syncAgain = true;
+      if (promoteScheduledTasks()) syncAgain = true;
       if (!quiet) showToast(firstSync ? 'Data diambil dari Google Sheets ☁️' : 'Tersinkron dengan Google Sheets ☁️');
       if (JSON.stringify(appState) !== before) safeRenderAfterSync();
       ok = true;
@@ -733,7 +741,7 @@ function assignableUsers() {
 
 function personSelectOptions(selectedId, { studioOption = false } = {}) {
   const opts = assignableUsers().map(
-    (u) => `<option value="${escapeHTML(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ' (saya)' : ''} · ${roleShortLabel(u.role)}</option>`
+    (u) => `<option value="${escapeHTML(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ME_LABEL() : ''} · ${roleShortLabel(u.role)}</option>`
   );
   if (studioOption) {
     opts.unshift(`<option value="" ${!selectedId ? 'selected' : ''}>Seluruh studio (bersama)</option>`);
@@ -751,6 +759,143 @@ function peopleForDisplay(filterKey, items) {
     list.push({ id: '__none', name: 'Belum ditugaskan', role: 'studio' });
   }
   return list;
+}
+
+/* ---------- Task terjadwal & Timeline ---------- */
+function addDaysISO(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+const ME_LABEL = () => (uiLang() === 'en' ? ' (me)' : ' (saya)');
+const uiLang = () => (window.uiLang ? window.uiLang() : 'id');
+const uiLocale = () => (window.uiLocale ? window.uiLocale() : 'id-ID');
+function shortDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(uiLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Task mingguan terjadwal yang tanggalnya sudah tiba → pindah ke Task Harian hari ini */
+function promoteScheduledTasks() {
+  if (!appState || !currentUser) return 0;
+  const today = getTodayISO();
+  let moved = 0;
+  appState.weeklyTasks.slice().forEach((w) => {
+    if (!w.scheduledDate || w.scheduledDate > today || w.done || !canEditItem(w)) return;
+    const id = `sch_${w.id}`;
+    if (!appState.dailyTasks.some((t) => t.id === id)) {
+      appState.dailyTasks.push({
+        id,
+        title: w.title,
+        desc: w.desc || '',
+        role: itemRole(w),
+        assignee: w.assignee || '',
+        date: today,
+        done: false,
+        isRoutine: false,
+        fromWeekly: w.id,
+        scheduledFor: w.scheduledDate,
+      });
+    }
+    appState.weeklyTasks = appState.weeklyTasks.filter((x) => x.id !== w.id);
+    moved++;
+  });
+  if (moved) {
+    syncToCloudIfConfigured();
+    showToast(`${moved} task terjadwal pindah ke Task Harian hari ini 📅`);
+  }
+  return moved;
+}
+
+let tlDate = null;
+let tlFilter = 'all';
+
+function tlItemsFor(dateISO) {
+  const today = getTodayISO();
+  if (dateISO <= today) {
+    return liveDaily().filter((t) => t.date === dateISO && canViewItem(t)).map((t) => ({ t, kind: 'daily' }));
+  }
+  const scheduled = appState.weeklyTasks
+    .filter((w) => w.scheduledDate === dateISO && canViewItem(w))
+    .map((t) => ({ t, kind: 'scheduled' }));
+  const routines = appState.routineTemplates
+    .filter((r) => r.active && canViewItem(r))
+    .map((t) => ({ t, kind: 'routine' }));
+  return [...scheduled, ...routines];
+}
+
+function renderTimeline() {
+  const vp = document.getElementById('tl-viewport');
+  if (!vp || !currentUser) return;
+  const today = getTodayISO();
+  if (!tlDate) tlDate = today;
+  document.getElementById('tl-date').value = tlDate;
+  renderRoleFilterPills('tl-role-filters', tlFilter, (key) => {
+    tlFilter = key;
+    renderTimeline();
+  });
+  const rel = tlDate === today ? 'Hari ini' : tlDate < today ? 'Sudah lewat' : 'Akan datang';
+  document.getElementById('tl-day-label').innerHTML = `<strong>${escapeHTML(fmtUIDate(tlDate))}</strong> <span class="badge badge-studio">${rel}</span>`;
+
+  const items = tlItemsFor(tlDate).filter(({ t }) => tlFilter === 'all' || t.assignee === currentUser.id);
+  const people = peopleForDisplay(tlFilter, items.map((x) => x.t));
+  vp.innerHTML = '';
+  let total = 0;
+  people.forEach((person) => {
+    const mine = byOrder(items.filter(({ t }) => belongsTo(t, person)).map((x) => x.t))
+      .map((t) => items.find((x) => x.t === t));
+    if (!mine.length) return;
+    total += mine.length;
+    const block = document.createElement('div');
+    block.className = 'role-group-block';
+    block.innerHTML = `
+      <div class="role-group-title"><span class="badge badge-${person.role}">${personHeader(person)}</span></div>
+      <div class="tl-list">
+        ${mine.map(({ t, kind }) => `
+          <div class="tl-item ${t.done ? 'is-done' : ''}" data-id="${escapeHTML(t.id)}" data-kind="${kind}">
+            <span class="tl-mark">${kind === 'routine' ? '🔄' : kind === 'scheduled' ? '📅' : t.done ? '✅' : '⬜'}</span>
+            <span class="tl-title">${escapeHTML(t.title)}${kind === 'routine' ? ' <em class="tl-note">(rutin otomatis)</em>' : ''}</span>
+            ${kind === 'scheduled' && canEditItem(t) ? '<button type="button" class="btn btn-ghost btn-sm tl-edit">Edit</button>' : ''}
+          </div>`).join('')}
+      </div>`;
+    block.querySelectorAll('.tl-edit').forEach((btn) => {
+      const id = btn.closest('.tl-item').dataset.id;
+      btn.addEventListener('click', () => openWeeklyModal(appState.weeklyTasks.find((w) => w.id === id)));
+    });
+    vp.appendChild(block);
+  });
+  if (!total) {
+    vp.innerHTML = `<div class="empty-state">${tlDate > today ? 'Belum ada task yang dijadwalkan untuk tanggal ini.' : 'Tidak ada task pada tanggal ini.'}</div>`;
+  }
+
+  // Daftar akan datang (30 hari)
+  const up = document.getElementById('tl-upcoming');
+  const limit = addDaysISO(today, 30);
+  const sched = appState.weeklyTasks
+    .filter((w) => w.scheduledDate && w.scheduledDate > today && w.scheduledDate <= limit && canViewItem(w))
+    .filter((w) => tlFilter === 'all' || w.assignee === currentUser.id)
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+  if (!sched.length) {
+    up.innerHTML = '<div class="empty-state">Belum ada task terjadwal 30 hari ke depan.</div>';
+    return;
+  }
+  const byDate = {};
+  sched.forEach((w) => (byDate[w.scheduledDate] = byDate[w.scheduledDate] || []).push(w));
+  up.innerHTML = Object.keys(byDate)
+    .map((d) => `
+      <div class="tl-up-day">
+        <button type="button" class="tl-up-date" data-date="${d}">${escapeHTML(fmtUIDate(d))}</button>
+        ${byDate[d].map((w) => `<div class="tl-up-item">• ${escapeHTML(w.title)} <span class="tl-note">— ${escapeHTML((userById(w.assignee) || { name: '?' }).name)}</span></div>`).join('')}
+      </div>`)
+    .join('');
+  up.querySelectorAll('.tl-up-date').forEach((b) =>
+    b.addEventListener('click', () => {
+      tlDate = b.dataset.date;
+      renderTimeline();
+      document.getElementById('tl-day-label').scrollIntoView({ behavior: 'smooth' });
+    })
+  );
 }
 
 /* Task harian yang tampil (task rutin yang dihapus disimpan sebagai tanda "removed" supaya tidak dibuat ulang) */
@@ -809,7 +954,7 @@ function belongsTo(item, person) {
 }
 
 function personHeader(person) {
-  return `${escapeHTML(person.name)}${person.id === currentUser.id ? ' (saya)' : ''} <span class="role-mini">${roleShortLabel(person.role)}</span>`;
+  return `${escapeHTML(person.name)}${person.id === currentUser.id ? ME_LABEL() : ''} <span class="role-mini">${roleShortLabel(person.role)}</span>`;
 }
 
 function assigneeFields(item, assigneeId) {
@@ -933,6 +1078,7 @@ function switchTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
   document.getElementById(`tab-${tabName}`).classList.remove('hidden');
   if (tabName === 'market') renderMarketAndNotes();
+  if (tabName === 'timeline') renderTimeline();
   closeDrawer();
 }
 
@@ -954,7 +1100,7 @@ function showToast(msg) {
    ========================================================================== */
 
 function updateHeaderUI() {
-  document.getElementById('today-date-label').textContent = formatDateIndo(getTodayISO());
+  document.getElementById('today-date-label').textContent = fmtUIDate(getTodayISO());
   document.getElementById('current-user-name').textContent = currentUser.name;
   document.getElementById('drawer-user-name').textContent = currentUser.name;
   document.getElementById('drawer-user-avatar').textContent = currentUser.name.charAt(0).toUpperCase();
@@ -1035,7 +1181,7 @@ function renderDailyTasks() {
   const ratioEl = document.getElementById('hero-task-ratio');
   if (ratioEl) ratioEl.textContent = `${doneCount} / ${visibleToday.length}`;
   document.getElementById('daily-summary-text').textContent =
-    `${formatDateIndo(selectedDate)}`;
+    `${fmtUIDate(selectedDate)}`;
 
   const m = getMarketForDate(selectedDate);
   const heroEarn = document.getElementById('hero-panorama-earn');
@@ -1211,7 +1357,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
       </div>
       <div class="poker-checklist"></div>
       <div class="poker-card-footer">
-        <span>${formatDateIndo(selectedDate)}</span>
+        <span>${fmtUIDate(selectedDate)}</span>
         ${editable ? `<button type="button" class="btn btn-secondary btn-sm poker-add-btn">+ Task</button>` : ''}
       </div>
     `;
@@ -1329,6 +1475,7 @@ function renderWeeklyTasks() {
           </div>
           <div class="task-card-meta">
             <div class="task-meta-left">
+              ${task.scheduledDate ? `<span class="badge badge-routine">📅 ${escapeHTML(shortDate(task.scheduledDate))}</span>` : ''}
               ${linkedKpi ? `<span class="badge badge-studio">🎯 ${escapeHTML(linkedKpi.title.slice(0, 22))}</span>` : ''}
             </div>
             ${
@@ -1566,7 +1713,7 @@ function marketCardHTML(mk, values, editable) {
 
 function renderMarketAndNotes() {
   document.getElementById('market-date-subtitle').textContent =
-    `Tanggal: ${formatDateIndo(selectedDate)} (otomatis masuk ke Laporan Discord)`;
+    (uiLang() === 'en' ? `Date: ${fmtUIDate(selectedDate)} (goes into the Discord report automatically)` : `Tanggal: ${formatDateIndo(selectedDate)} (otomatis masuk ke Laporan Discord)`);
 
   const data = getMarketForDate(selectedDate);
   const container = document.getElementById('market-cards-container');
@@ -1681,7 +1828,7 @@ function renderMarketConfigList() {
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Penanggung jawab</label>
           <select class="select input cfg-owner">
             <option value="">Belum ditugaskan (dikelola Koordinator)</option>
-            ${sortPeople((appState.users || []).filter((u) => u.role === 'admin' || u.role === 'koordinator')).map((u) => `<option value="${escapeHTML(u.id)}" ${mk.ownerId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ' (saya)' : ''} · ${roleShortLabel(u.role)}</option>`).join('')}
+            ${sortPeople((appState.users || []).filter((u) => u.role === 'admin' || u.role === 'koordinator')).map((u) => `<option value="${escapeHTML(u.id)}" ${mk.ownerId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ME_LABEL() : ''} · ${roleShortLabel(u.role)}</option>`).join('')}
           </select>
         </div>
         <div class="form-group" style="grid-column: 1 / -1; margin-bottom:0;"><label class="form-label">Warna Card</label>
@@ -1835,7 +1982,7 @@ function renderRoutinesAndSettings() {
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
             ${u.id === currentUser.id
-              ? `<span class="badge badge-${u.role}">${roleShortLabel(u.role)} (saya)</span>`
+              ? `<span class="badge badge-${u.role}">${roleShortLabel(u.role)}${ME_LABEL()}</span>`
               : `<select class="select input role-select" title="Ubah role">
                    ${ROLE_ORDER.map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${roleShortLabel(r)}</option>`).join('')}
                  </select>
@@ -1937,11 +2084,12 @@ function tickClock() {
   if (el) el.textContent = `${pad2(now.getHours())}.${pad2(now.getMinutes())}.${pad2(now.getSeconds())}`;
   if (now.getSeconds() === 0) {
     const dl = document.getElementById('today-date-label');
-    if (dl) dl.textContent = formatDateIndo(getTodayISO());
+    if (dl) dl.textContent = fmtUIDate(getTodayISO());
   }
 }
 
 function checkReminders() {
+  if (currentUser && promoteScheduledTasks()) renderAll(); // ganti hari → task terjadwal pindah
   if (!currentUser || !remindersEnabled()) return;
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
@@ -2215,6 +2363,7 @@ function enhancePasswordInputs(root = document) {
 
 function renderAll() {
   updateHeaderUI();
+  if (activeTab === 'timeline') renderTimeline();
   renderDailyTasks();
   renderWeeklyTasks();
   renderKPIs();
@@ -2284,6 +2433,25 @@ function openDailyModal(existing = null, forcedAssignee = null) {
   `;
 
   openEntityModal(existing ? 'Edit Task Harian' : 'Tambah Task Harian', html, (fd) => {
+    // Tanggal di masa depan → disimpan sebagai task terjadwal di Task Mingguan
+    if (fd.get('date') > getTodayISO()) {
+      appState.weeklyTasks.push(assigneeFields({
+        id: uid('wk'),
+        title: fd.get('title').trim(),
+        desc: fd.get('desc').trim(),
+        kpiId: '',
+        weekLabel: 'Terjadwal',
+        scheduledDate: fd.get('date'),
+        done: false,
+      }, fd.get('assignee')));
+      if (existing) removeDailyTask(existing);
+      syncToCloudIfConfigured();
+      renderDailyTasks();
+      renderWeeklyTasks();
+      renderTimeline();
+      showToast(`Dijadwalkan untuk ${fmtUIDate(fd.get('date'))} — tersimpan di Task Mingguan`);
+      return;
+    }
     if (existing) {
       existing.title = fd.get('title').trim();
       existing.desc = fd.get('desc').trim();
@@ -2309,7 +2477,7 @@ function openDailyModal(existing = null, forcedAssignee = null) {
   } : null);
 }
 
-function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '') {
+function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '', forcedDate = '') {
   const defaultAssignee = existing ? existing.assignee : forcedAssignee || currentUser.id;
   const selectedKpiId = existing ? existing.kpiId : forcedKpiId;
   const kpiOpts = appState.kpis
@@ -2337,14 +2505,21 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
         ${kpiOpts}
       </select>
     </div>
+    <div class="form-group">
+      <label class="form-label">📅 Jadwalkan untuk tanggal (opsional)</label>
+      <input name="scheduledDate" type="date" class="input" min="${addDaysISO(getTodayISO(), 1)}" value="${existing ? existing.scheduledDate || '' : forcedDate || ''}" />
+      <p class="section-subtitle" style="margin-top:4px;">Saat tanggalnya tiba, task otomatis pindah ke Task Harian.</p>
+    </div>
   `;
 
   openEntityModal(existing ? 'Edit Task Mingguan' : 'Tambah Task Mingguan', html, (fd) => {
+    const sched = fd.get('scheduledDate') || '';
     if (existing) {
       existing.title = fd.get('title').trim();
       existing.desc = fd.get('desc').trim();
       assigneeFields(existing, fd.get('assignee'));
       existing.kpiId = fd.get('kpiId');
+      existing.scheduledDate = sched;
     } else {
       appState.weeklyTasks.push(assigneeFields({
         id: uid('wk'),
@@ -2352,12 +2527,15 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
         desc: fd.get('desc').trim(),
         kpiId: fd.get('kpiId'),
         weekLabel: 'Minggu Ini',
+        scheduledDate: sched,
         done: false,
       }, fd.get('assignee')));
     }
+    promoteScheduledTasks();
     syncToCloudIfConfigured();
     renderWeeklyTasks();
-    showToast('Task mingguan disimpan');
+    renderTimeline();
+    showToast(sched ? `Task dijadwalkan untuk ${fmtUIDate(sched)}` : 'Task mingguan disimpan');
   }, existing ? () => {
     appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== existing.id);
     syncToCloudIfConfigured();
@@ -2831,8 +3009,11 @@ function openDiscordChannel(url) {
 }
 
 /** Copy teks; kalau channel diatur, Discord langsung dibuka di channel tersebut */
+/* Buka Discord / WhatsApp otomatis dimatikan (v21) — cukup copy biasa */
+const AUTO_OPEN_CHANNELS = false;
+
 async function copyReport(text, label, kind = null) {
-  const url = kind === 'mentor' ? whatsappUrl(text) : kind ? channelFor(kind) : '';
+  const url = !AUTO_OPEN_CHANNELS ? '' : kind === 'mentor' ? whatsappUrl(text) : kind ? channelFor(kind) : '';
   const copying = copyText(text); // mulai copy selagi halaman masih aktif
   if (url) openDiscordChannel(url); // dibuka dalam klik yang sama supaya tidak diblokir browser
   const ok = await copying;
@@ -2845,17 +3026,19 @@ async function copyReport(text, label, kind = null) {
 function updateCopyLabels() {
   const set = (id, kind, plain, withCh) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = channelFor(kind) ? withCh : plain;
+    if (el) el.textContent = AUTO_OPEN_CHANNELS && channelFor(kind) ? withCh : plain;
   };
   set('copy-timeline-btn', 'timeline', '📋 Copy Timeline Tim', '📋 Copy & Buka Discord');
   set('copy-task-btn', 'task', '📋 Simpan & Copy', '📋 Simpan, Copy & Buka Discord');
   set('copy-market-btn', 'market', '📋 Copy Laporan Market', '📋 Copy & Buka Channel Market');
   set('copy-order-btn', 'order', '📋 Copy Pengumuman Order', '📋 Copy & Buka Discord');
   const mentorBtn = document.getElementById('copy-mentor-btn');
-  if (mentorBtn) mentorBtn.classList.toggle('hidden', !isKoordinator());
+  if (mentorBtn) mentorBtn.classList.toggle('hidden', !AUTO_OPEN_CHANNELS || !isKoordinator());
 }
 
 function renderChannelSettings() {
+  document.getElementById('discord-channel-panel').classList.toggle('hidden', !AUTO_OPEN_CHANNELS);
+  if (!AUTO_OPEN_CHANNELS) return;
   const koor = isKoordinator() && !guestMode;
   const c = teamChannels();
   document.getElementById('channel-fields').classList.toggle('hidden', !koor);
@@ -2973,6 +3156,7 @@ function migrateLegacyNotes() {
 
 function enterApp() {
   migrateLegacyNotes();
+  promoteScheduledTasks();
   setSyncStatus(describeLastSync());
   document.getElementById('login-view').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
@@ -3047,6 +3231,19 @@ async function init() {
   }, 60000);
   document.addEventListener('click', () => {
     if (needsRender && !isUserBusy()) safeRenderAfterSync();
+  });
+
+  // Timeline
+  document.getElementById('tl-date').addEventListener('change', (e) => {
+    tlDate = e.target.value || getTodayISO();
+    renderTimeline();
+  });
+  document.getElementById('tl-prev').addEventListener('click', () => { tlDate = addDaysISO(tlDate || getTodayISO(), -1); renderTimeline(); });
+  document.getElementById('tl-next').addEventListener('click', () => { tlDate = addDaysISO(tlDate || getTodayISO(), 1); renderTimeline(); });
+  document.getElementById('tl-today').addEventListener('click', () => { tlDate = getTodayISO(); renderTimeline(); });
+  document.getElementById('tl-add-btn').addEventListener('click', () => {
+    const d = tlDate && tlDate > getTodayISO() ? tlDate : addDaysISO(getTodayISO(), 1);
+    openWeeklyModal(null, null, '', d);
   });
 
   // Jam & pengingat

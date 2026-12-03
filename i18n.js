@@ -1,0 +1,425 @@
+/* ==========================================================================
+   Studio Task Hub — opsi tampilan bahasa Inggris (v21)
+   Hanya TAMPILAN yang diterjemahkan. Isi (judul task, catatan, nama market)
+   dan template laporan Discord/WA tetap Bahasa Indonesia.
+   ========================================================================== */
+(function () {
+  const KEY = 'studio-ui-lang';
+
+  let lang = 'en'; // bawaan: English (bisa diganti ke Indonesia per perangkat)
+  try { lang = localStorage.getItem(KEY) === 'id' ? 'id' : 'en'; } catch (e) {}
+
+  window.uiLang = () => lang;
+  window.uiLocale = () => (lang === 'en' ? 'en-GB' : 'id-ID');
+  window.setUiLang = (next) => {
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+    location.reload();
+  };
+
+  /* Teks persis → English */
+  const D = {
+    // Navigasi & umum
+    '📌 Task Harian': '📌 Daily Tasks',
+    '🗓️ Task Mingguan': '🗓️ Weekly Tasks',
+    '🎯 Target & KPI': '🎯 Targets & KPIs',
+    '📊 Laporan Market': '📊 Market Report',
+    '⚙️ Pengaturan': '⚙️ Settings',
+    '📅 Timeline': '📅 Timeline',
+    '🌙 Mode Gelap': '🌙 Dark Mode',
+    '☀️ Mode Terang': '☀️ Light Mode',
+    '🌙 Gelap': '🌙 Dark',
+    '🚪 Keluar Akun': '🚪 Log Out',
+    'Keluar': 'Log out',
+    'Buka Menu & Pengaturan': 'Open menu & settings',
+    'Memuat tanggal...': 'Loading date...',
+    'Memuat...': 'Loading...',
+    'Simpan': 'Save',
+    '💾 Simpan': '💾 Save',
+    'Batal': 'Cancel',
+    'Hapus': 'Delete',
+    '🗑 Hapus': '🗑 Delete',
+    'Edit': 'Edit',
+    'Copy': 'Copy',
+    'Selesai': 'Done',
+    'Belum': 'Not yet',
+    'Semua': 'All',
+    'Nanti': 'Later',
+    'Hari ini': 'Today',
+    'Nama': 'Name',
+    'Role': 'Role',
+    'Password': 'Password',
+    'User ID': 'User ID',
+    'User': 'User',
+    'Market': 'Market',
+    'Layanan': 'Service',
+    'Nominal ($)': 'Amount ($)',
+    'Koordinator': 'Coordinator',
+    'Admin': 'Admin',
+    'Ilustrator': 'Illustrator',
+    'Studio Task Hub': 'Studio Task Hub',
+    'Lihat sebagai:': 'View as:',
+    'Salam:': 'Greeting:',
+    'Task Saya': 'My Tasks',
+    'Saya + Tim': 'Me + Team',
+    'Semua Tim': 'Whole Team',
+    'tidak diketahui': 'unknown',
+
+    // Login
+    'Masuk dengan ID & Password tim studio kamu': 'Sign in with your studio team ID & password',
+    'Masuk ke Dashboard': 'Sign in to Dashboard',
+    'Masukkan User ID': 'Enter User ID',
+    'Masukkan password': 'Enter password',
+    '👀 Coba Mode Tamu (contoh data)': '👀 Try Guest Mode (sample data)',
+    'Mode Tamu': 'Guest Mode',
+    '· contoh data, tidak disimpan & tidak tersambung ke database.': '· sample data, not saved & not connected to the database.',
+    'Database: tim bawaan': 'Database: default team',
+    '· Ganti': '· Change',
+    'Kembali ke Tim Bawaan': 'Back to Default Team',
+    'Database tim ini (URL Apps Script)': "This team's database (Apps Script URL)",
+    'Pakai Database Ini': 'Use This Database',
+    'Data perangkat ini dibersihkan saat pindah tim, lalu diambil dari database tim yang baru.': "This device's data is cleared when switching teams, then loaded from the new team's database.",
+    '🎉 Database tim ini masih kosong. Buat akun': "🎉 This team's database is still empty. Create the first",
+    'pertama untuk timmu.': 'account for your team.',
+    'Buat Tim & Masuk': 'Create Team & Sign In',
+    'Lihat password': 'Show password',
+    'Sembunyikan password': 'Hide password',
+    'User ID atau password salah. Tekan 👁 untuk cek ejaannya.': 'Wrong User ID or password. Tap 👁 to check the spelling.',
+    'User ID atau password salah. Tekan 👁 untuk cek ejaannya. Kalau lupa, minta Koordinator mengganti password-mu.': 'Wrong User ID or password. Tap 👁 to check the spelling. If you forgot it, ask the Coordinator to change your password.',
+    'Password akun ini sudah diganti. Silakan login dengan password terbaru.': "This account's password was changed. Please sign in with the latest password.",
+    'Database tim diganti. Silakan login.': 'Team database changed. Please sign in.',
+    'Kembali ke database tim bawaan.': 'Back to the default team database.',
+    'Tim baru siap! Tambahkan anggota di ⚙️ Pengaturan.': 'New team ready! Add members in ⚙️ Settings.',
+
+    // Task harian
+    'Progres Task Hari Ini': "Today's Task Progress",
+    '+ Tambah Task': '+ Add Task',
+    '⚡ Isi Rutin': '⚡ Fill Routine',
+    '📊 Isi Angka Market': '📊 Enter Market Numbers',
+    '📋 Laporan & Copy': '📋 Reports & Copy',
+    'Opsi & Filter': 'Options & Filters',
+    '⚙️ Opsi & Filter': '⚙️ Options & Filters',
+    '📅 Tanggal Task': '📅 Task Date',
+    '👥 Tampilkan Task': '👥 Show Tasks',
+    '🃏 Gaya Kartu': '🃏 Card Style',
+    '🧾 Kartu Ringkas': '🧾 Compact Cards',
+    '🗂️ List Kartu': '🗂️ Card List',
+    'Daftar Task': 'Task List',
+    '📝 Catatan Hari Ini': "📝 Today's Notes",
+    '🔥 Challenge / Pembelajaran': '🔥 Challenges / Lessons',
+    'Tulis catatan, satu poin per baris...': 'Write notes, one point per line...',
+    'Tulis kendala atau pembelajaran hari ini...': "Write today's obstacles or lessons...",
+    'Data otomatis masuk ke Laporan Discord': 'Data goes into the Discord report automatically',
+    'Tambah Task Harian': 'Add Daily Task',
+    'Edit Task Harian': 'Edit Daily Task',
+    'Task harian disimpan': 'Daily task saved',
+    'Task harian dihapus': 'Daily task deleted',
+    'Semua task rutin hari ini sudah ada.': "All of today's routine tasks are already there.",
+    '🔄 Rutin': '🔄 Routine',
+    '📌 Task': '📌 Task',
+
+    // Timeline
+    'Timeline': 'Timeline',
+    'Lihat task hari-hari lalu dan yang dijadwalkan ke depan': 'See tasks from past days and those scheduled ahead',
+    '+ Jadwalkan Task': '+ Schedule Task',
+    'Hari sebelumnya': 'Previous day',
+    'Hari berikutnya': 'Next day',
+    '📆 Akan Datang': '📆 Upcoming',
+    'Sudah lewat': 'Past',
+    'Akan datang': 'Upcoming',
+    '(rutin otomatis)': '(automatic routine)',
+    'Belum ada task yang dijadwalkan untuk tanggal ini.': 'No tasks scheduled for this date yet.',
+    'Tidak ada task pada tanggal ini.': 'No tasks on this date.',
+    'Belum ada task terjadwal 30 hari ke depan.': 'No tasks scheduled for the next 30 days.',
+    '📅 Jadwalkan untuk tanggal (opsional)': '📅 Schedule for a date (optional)',
+    'Saat tanggalnya tiba, task otomatis pindah ke Task Harian.': 'When the date arrives, the task moves to Daily Tasks automatically.',
+
+    // Mingguan
+    'Task Mingguan': 'Weekly Tasks',
+    '+ Tambah Mingguan': '+ Add Weekly',
+    'Pecahan dari Target & KPI — klik "+ Ke Hari Ini" untuk masukkan ke Task Harian. Task yang diberi tanggal otomatis pindah ke Task Harian saat harinya tiba.': 'Broken down from Targets & KPIs — click "+ To Today" to move one into Daily Tasks. Tasks with a date move to Daily Tasks automatically when the day arrives.',
+    '+ Ke Hari Ini': '+ To Today',
+    'Tambah Task Mingguan': 'Add Weekly Task',
+    'Edit Task Mingguan': 'Edit Weekly Task',
+    'Judul Task Mingguan': 'Weekly Task Title',
+    'Task mingguan disimpan': 'Weekly task saved',
+    'Task mingguan dihapus': 'Weekly task deleted',
+    'Belum ada task mingguan untuk filter ini.': 'No weekly tasks for this filter yet.',
+    'Deskripsi': 'Description',
+    'Untuk Siapa': 'For Whom',
+    'Terkait KPI': 'Linked KPI',
+    '-- Tidak terhubung ke KPI --': '-- Not linked to a KPI --',
+    'Judul Task': 'Task Title',
+    'Tanggal': 'Date',
+
+    // KPI
+    'Target & KPI Bulanan': 'Monthly Targets & KPIs',
+    '+ Tambah KPI': '+ Add KPI',
+    'Klik "+ Buat Task" di kartu KPI untuk langsung membuat task terkait': 'Click "+ Create Task" on a KPI card to create a linked task directly',
+    '+ Buat Task': '+ Create Task',
+    'Tambah KPI Bulanan': 'Add Monthly KPI',
+    'Edit KPI Bulanan': 'Edit Monthly KPI',
+    'Nama Target / KPI': 'Target / KPI Name',
+
+    // Market
+    'Laporan Market': 'Market Report',
+    '← Kembali ke Task': '← Back to Tasks',
+    'Panorama Bulan Ini': 'Panorama This Month',
+    '💰 Panorama Earn Total (Bulan Ini)': '💰 Panorama Total Earnings (This Month)',
+    '💾 Simpan Market': '💾 Save Market',
+    '💾 Simpan Saja': '💾 Save Only',
+    '📋 Simpan & Copy': '📋 Save & Copy',
+    'Data Market tersimpan! 💾': 'Market data saved! 💾',
+    'Belum ada market yang ditugaskan padamu. Hubungi Koordinator.': 'No market is assigned to you yet. Contact the Coordinator.',
+    'Belum ada market. Klik "+ Tambah Market".': 'No markets yet. Click "+ Add Market".',
+    '✏️ Market tanggung jawabmu': '✏️ Your market',
+    '• 👁️ Hanya Lihat': '• 👁️ View only',
+    'Nama, link, warna, dan penanggung jawab market bisa diatur di menu nama kanan atas → ⚙️ Pengaturan.': 'Market name, link, color and owner can be set in the name menu at top right → ⚙️ Settings.',
+    'Tambah Data': 'Add Data',
+
+    // Laporan
+    '📋 Laporan Discord': '📋 Discord Report',
+    '🌅 Timeline Tim': '🌅 Team Timeline',
+    '📝 Laporan Task': '📝 Task Report',
+    '📣 Order Masuk': '📣 New Order',
+    '✏️ Template': '✏️ Template',
+    '📋 Copy Timeline Tim': '📋 Copy Team Timeline',
+    '📋 Copy Laporan Market': '📋 Copy Market Report',
+    '📋 Copy Pengumuman Order': '📋 Copy Order Announcement',
+    '📋 Buka Laporan Task': '📋 Open Task Report',
+    '👀 Lihat preview laporan': '👀 See report preview',
+    'Pembagian timeline untuk tim. Pilih siapa saja yang dimasukkan:': 'Timeline breakdown for the team. Choose who to include:',
+    'Berisi market yang kamu pegang. Pastikan angkanya sudah diisi & disimpan di halaman Laporan Market.': 'Contains the markets you handle. Make sure the numbers are filled in & saved on the Market Report page.',
+    '⚙️ Kelola pilihan layanan': '⚙️ Manage service options',
+    'Satu layanan per baris': 'One service per line',
+    'Simpan Pilihan': 'Save Options',
+    'Simpan Template': 'Save Template',
+    'Reset Default': 'Reset to Default',
+    'Template yang diubah (milikmu sendiri)': 'Template being edited (your own)',
+    '✅ Status Task': '✅ Task Status',
+    'Gagal copy otomatis — salin manual dari preview': 'Auto-copy failed — copy manually from the preview',
+    'Gagal copy, salin manual dari kolomnya': 'Copy failed, copy manually from the field',
+    'Laporan task': 'Task report',
+    'Laporan market': 'Market report',
+    'Timeline tim': 'Team timeline',
+    'Laporan untuk mentor': 'Report for mentor',
+
+    // Pengaturan
+    'Task Rutin & Pengaturan': 'Routine Tasks & Settings',
+    'Atur task harian otomatis, koneksi Google Drive/Sheets, dan keamanan akun': 'Set up automatic daily tasks, the Google Drive/Sheets connection and account security',
+    '🔄 Template Task Rutin Harian': '🔄 Daily Routine Task Templates',
+    'Task ini otomatis muncul setiap hari untuk Koordinator & Admin': 'These tasks appear automatically every day',
+    '+ Tambah Rutin': '+ Add Routine',
+    'Tambah Template Task Rutin': 'Add Routine Task Template',
+    'Edit Template Task Rutin': 'Edit Routine Task Template',
+    'Template rutin ditambahkan': 'Routine template added',
+    'Template rutin diperbarui': 'Routine template updated',
+    'Perubahan juga diterapkan ke task rutin hari ini yang belum dicentang.': "Changes are also applied to today's unchecked routine tasks.",
+    '🛒 Pengaturan Market': '🛒 Market Settings',
+    'Atur nama, link toko, jenis isian, dan warna kartu tiap market (VGen, Etsy, Ko-fi, dan lainnya).': 'Set the name, shop link, input type and card color of each market (VGen, Etsy, Ko-fi, and others).',
+    '+ Tambah Market': '+ Add Market',
+    '💾 Simpan Pengaturan Market': '💾 Save Market Settings',
+    'Pengaturan Market disimpan! 🎨': 'Market settings saved! 🎨',
+    'Market baru': 'New market',
+    '☁️ Koneksi Google Sheets (Khusus Koordinator)': '☁️ Google Sheets Connection (Coordinator only)',
+    'Data tim tersimpan di Google Sheet milik tim dan sinkron otomatis: saat login, saat aplikasi dibuka lagi, setiap 1 menit, dan setiap ada perubahan.': "Team data is stored in the team's Google Sheet and syncs automatically: on sign-in, when the app is reopened, every minute, and on every change.",
+    'URL database tim (Apps Script …/exec)': 'Team database URL (Apps Script …/exec)',
+    '🔄 Sinkronkan Sekarang': '🔄 Sync Now',
+    '⬇️ Muat Ulang dari Google Sheets': '⬇️ Reload from Google Sheets',
+    'Link untuk anggota tim': 'Link for team members',
+    'Salin Tautan': 'Copy Link',
+    'Bagikan hanya lewat pesan pribadi. Link ini otomatis membuka database tim ini; anggota tetap perlu ID & password.': "Share only via private message. This link opens this team's database automatically; members still need an ID & password.",
+    'Link anggota di-copy 📋': 'Member link copied 📋',
+    '☁️ Google Sheets: belum pernah sinkron': '☁️ Google Sheets: never synced',
+    'Mode: Lokal': 'Mode: Local',
+    '💾 Mode Lokal': '💾 Local Mode',
+    'Menyimpan ke Google Sheets...': 'Saving to Google Sheets...',
+    'Data diambil dari Google Sheets ☁️': 'Data loaded from Google Sheets ☁️',
+    'Tidak bisa menjangkau Google Sheets. Data tersimpan di perangkat ini dulu.': "Can't reach Google Sheets. Data is kept on this device for now.",
+    'Gagal menyimpan ke database. Cek koneksi / URL database lalu coba lagi.': 'Failed to save to the database. Check the connection / database URL and try again.',
+    'Data demo lokal di-reset ke awal': 'Local demo data reset',
+    '⏰ Pengingat': '⏰ Reminders',
+    'Aktifkan pengingat di perangkat ini': 'Enable reminders on this device',
+    'istirahat & update siang ·': 'break & midday update ·',
+    'pulang & update sore. Muncul saat aplikasi sedang terbuka (termasuk di latar belakang HP, selama aplikasinya belum ditutup).': 'go home & afternoon update. Shows while the app is open (including in the background on your phone, as long as the app is not closed).',
+    '🔔 Izinkan Notifikasi': '🔔 Allow Notifications',
+    'Coba Pengingat': 'Test Reminder',
+    'Pengingat aktif': 'Reminders on',
+    'Pengingat dimatikan di perangkat ini': 'Reminders turned off on this device',
+    'Browser ini tidak mendukung notifikasi': "This browser doesn't support notifications",
+    'Browser ini belum mendukung notifikasi; pengingat tetap muncul di dalam aplikasi.': "This browser doesn't support notifications yet; reminders still show inside the app.",
+    'Notifikasi belum diizinkan; pengingat tetap muncul di dalam aplikasi.': 'Notifications not allowed yet; reminders still show inside the app.',
+    'Notifikasi diblokir browser. Pengingat tetap muncul di dalam aplikasi.': 'Notifications are blocked by the browser. Reminders still show inside the app.',
+    '🔑 Ganti Password Saya': '🔑 Change My Password',
+    'Password lama': 'Current password',
+    'Password baru': 'New password',
+    'Ulangi password baru': 'Repeat new password',
+    'Ulangi password': 'Repeat password',
+    'Password awal': 'Initial password',
+    'Minimal 4 karakter': 'At least 4 characters',
+    'Minimal 6 karakter': 'At least 6 characters',
+    'Simpan Password Baru': 'Save New Password',
+    'Tekan 👁 untuk melihat ketikanmu. Koordinator akan melihat catatan bahwa password-mu diganti (bukan isi password-nya).': 'Tap 👁 to see what you typed. The Coordinator will see a note that your password was changed (not the password itself).',
+    'Password lama tidak cocok. Tekan 👁 untuk cek ejaannya.': "Current password doesn't match. Tap 👁 to check the spelling.",
+    'Password baru minimal 4 karakter.': 'New password must be at least 4 characters.',
+    'Password minimal 4 karakter': 'Password must be at least 4 characters',
+    'Password minimal 6 karakter.': 'Password must be at least 6 characters.',
+    'Password awal minimal 6 karakter.': 'Initial password must be at least 6 characters.',
+    'Password baru sama dengan yang lama.': 'The new password is the same as the old one.',
+    'Ulangi password baru belum sama persis.': "The repeated new password doesn't match.",
+    'Ulangi password belum sama.': "The repeated password doesn't match.",
+    '✅ Password berhasil diganti di perangkat ini.': '✅ Password changed on this device.',
+    '✅ Password berhasil diganti. Pakai password baru saat login berikutnya.': '✅ Password changed. Use the new password next time you sign in.',
+    '👥 Anggota & Password Tim (Khusus Koordinator)': '👥 Team Members & Passwords (Coordinator only)',
+    'Ubah password anggota tim (misalnya kalau ada yang lupa). Tekan 👁 untuk memastikan ejaannya sebelum menyimpan.': 'Change team members’ passwords (e.g. if someone forgot theirs). Tap 👁 to check the spelling before saving.',
+    '➕ Tambah Anggota': '➕ Add Member',
+    '+ Tambah Anggota': '+ Add Member',
+    'Contoh: Sari': 'e.g. Sari',
+    'Contoh: Rani': 'e.g. Rani',
+    'huruf kecil tanpa spasi, contoh: sari': 'lowercase, no spaces, e.g. sari',
+    'huruf kecil, contoh: rani': 'lowercase, e.g. rani',
+    'Isi nama anggota.': "Fill in the member's name.",
+    'User ID itu sudah dipakai.': 'That User ID is already taken.',
+    '🕘 Riwayat Ganti Password': '🕘 Password Change History',
+    'Belum ada perubahan password.': 'No password changes yet.',
+    'Earn Bulan Ini ($)': 'Earn This Month ($)',
+    'Aktif': 'Active',
+    'Jeda': 'Paused',
+    'Ikon': 'Icon',
+    'Nama Market': 'Market Name',
+    'Link Market': 'Market Link',
+    'Jenis Isian': 'Input Type',
+    'Penanggung jawab': 'Owner',
+    'Warna Card': 'Card Color',
+    'Ubah': 'Change',
+    'Seluruh studio': 'Whole studio',
+    '+1 Progres': '+1 Progress',
+    'Catatan (Opsional)': 'Notes (Optional)',
+    'Catatan / Detail (Opsional)': 'Notes / Details (Optional)',
+    'Judul Task Harian': 'Daily Task Title',
+    'Judul Task Rutin Harian': 'Daily Routine Task Title',
+    'KPI Untuk': 'KPI For',
+    'Otomatis Muncul Untuk': 'Automatically Shown For',
+    'Saat Ini': 'Current',
+    'Satuan': 'Unit',
+    'Target': 'Target',
+    '☁️ Tersambung Google Sheets': '☁️ Connected to Google Sheets',
+    'Catatan tersimpan 💾': 'Notes saved 💾',
+    'Isi nominalnya dulu': 'Fill in the amount first',
+    'KPI dihapus': 'KPI deleted',
+    'KPI disimpan': 'KPI saved',
+    'Offline: masuk dengan data di perangkat ini.': "Offline: signed in with this device's data.",
+    'Pilihan layanan disimpan': 'Service options saved',
+    'Template disimpan (khusus milikmu)': 'Template saved (yours only)',
+    'Template rutin dihapus (task yang sudah dibuat tetap ada)': 'Routine template deleted (tasks already created remain)',
+    'URL harus berbentuk https://script.google.com/macros/s/…/exec': 'The URL must look like https://script.google.com/macros/s/…/exec',
+    'Template ini milikmu sendiri; anggota lain punya template masing-masing.': 'This template is your own; other members have their own templates.',
+    'Variabel:': 'Variables:',
+    'Task rutin pagi koordinator.': 'Coordinator morning routine task.',
+    'Task rutin harian admin.': 'Admin daily routine task.',
+  };
+
+  /* Pola untuk teks dinamis */
+  const P = [
+    [/^(.+) berhasil di-copy! 📋$/, (m) => `${tr(m[1])} copied! 📋`],
+    [/^(\d+) task terjadwal pindah ke Task Harian hari ini 📅$/, (m) => `${m[1]} scheduled task(s) moved to today's Daily Tasks 📅`],
+    [/^Task dijadwalkan untuk (.+)$/, (m) => `Task scheduled for ${m[1]}`],
+    [/^Dijadwalkan untuk (.+) — tersimpan di Task Mingguan$/, (m) => `Scheduled for ${m[1]} — saved in Weekly Tasks`],
+    [/^Password (.+) berhasil diperbarui$/, (m) => `${m[1]}'s password updated`],
+    [/^(.+) dihapus dari tim\. Task-nya tetap ada\.$/, (m) => `${m[1]} removed from the team. Their tasks remain.`],
+    [/^☁️ Tersinkron pukul (.+)$/, (m) => `☁️ Synced at ${m[1]}`],
+    [/^(.+) · Koordinator$/, (m) => `${m[1]} · Coordinator`],
+    [/^(.+) · Ilustrator$/, (m) => `${m[1]} · Illustrator`],
+    [/^Variabel: (.+)$/, (m) => `Variables: ${m[1]}`],
+    [/^Koordinator \(me\)$/, () => 'Coordinator (me)'],
+    [/^Ilustrator \(me\)$/, () => 'Illustrator (me)'],
+    [/^(\d+)\/(\d+) selesai$/, (m) => `${m[1]}/${m[2]} done`],
+    [/^(\d+) task$/, (m) => `${m[1]} tasks`],
+  ];
+
+  function tr(s) {
+    if (Object.prototype.hasOwnProperty.call(D, s)) return D[s];
+    for (const [re, fn] of P) {
+      if (!fn) continue;
+      const m = s.match(re);
+      if (m) return fn(m);
+    }
+    return null;
+  }
+  window.t = (s) => (lang === 'en' ? tr(s) || s : s);
+
+  // Bagian yang berisi konten pengguna / template → tidak diterjemahkan
+  const SKIP = 'script,style,pre,textarea,.task-title,.task-desc,.kpi-title,.poker-item-title,.tl-title,.tl-up-item,.discord-preview,.market-link-text,[data-no-i18n]';
+  const ATTRS = ['placeholder', 'title', 'aria-label'];
+
+  function translateText(node) {
+    const raw = node.nodeValue;
+    const s = raw.trim().replace(/\s+/g, ' ');
+    if (!s || !/[A-Za-z]/.test(s)) return;
+    const p = node.parentElement;
+    if (!p || p.closest(SKIP)) return;
+    const out = tr(s);
+    if (out && out !== s) node.nodeValue = raw.replace(raw.trim(), out);
+  }
+
+  function translateEl(el) {
+    if (el.nodeType !== 1 || el.closest(SKIP)) return;
+    ATTRS.forEach((a) => {
+      const v = el.getAttribute(a);
+      if (v) {
+        const out = tr(v.trim());
+        if (out && out !== v) el.setAttribute(a, out);
+      }
+    });
+  }
+
+  function walk(root) {
+    if (root.nodeType === 3) return translateText(root);
+    if (root.nodeType !== 1) return;
+    translateEl(root);
+    const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n;
+    while ((n = it.nextNode())) {
+      if (n.nodeType === 3) translateText(n);
+      else translateEl(n);
+    }
+  }
+
+  function addToggleButtons() {
+    const label = lang === 'en' ? '🌐 Bahasa Indonesia' : '🌐 English';
+    const mk = (id) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.id = id;
+      b.className = 'btn btn-secondary';
+      b.style.width = '100%';
+      b.textContent = label;
+      b.setAttribute('data-no-i18n', '');
+      b.addEventListener('click', () => window.setUiLang(lang === 'en' ? 'id' : 'en'));
+      return b;
+    };
+    const theme = document.getElementById('theme-toggle-btn');
+    if (theme && !document.getElementById('lang-toggle-btn')) theme.after(mk('lang-toggle-btn'));
+    const loginForm = document.getElementById('login-form');
+    if (loginForm && !document.getElementById('lang-toggle-login')) {
+      const b = mk('lang-toggle-login');
+      b.className = 'btn btn-ghost btn-sm';
+      b.style.width = 'auto';
+      b.style.marginTop = '10px';
+      loginForm.after(b);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    addToggleButtons();
+    if (lang !== 'en') return;
+    document.documentElement.lang = 'en';
+    walk(document.body);
+    new MutationObserver((muts) => {
+      muts.forEach((m) => {
+        if (m.type === 'characterData') translateText(m.target);
+        else if (m.type === 'attributes') translateEl(m.target);
+        else m.addedNodes.forEach(walk);
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  });
+})();
