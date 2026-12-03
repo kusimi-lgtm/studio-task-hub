@@ -69,6 +69,15 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v17
+- Template task rutin bisa diedit (task rutin hari ini yang belum dicentang ikut berubah).
+- Tombol ↑ ↓ untuk mengatur urutan prioritas task harian & mingguan; laporan mengikuti urutan.
+- Kartu Ringkas punya tombol ◀ ▶ dan penanda kartu ke berapa.
+- Mode gelap 10% lebih gelap.
+- Koordinator: tab **🌅 Timeline Tim** (salam pagi, task tiap anggota terpilih), otomatis terbuka sebelum jam 11.00.
+- Koordinator: centang market yang dimasukkan ke Laporan Market (misalnya untuk grup mentor).
+- Jam berjalan di atas & pengingat 12.00 (istirahat + update siang) dan 16.45 (pulang + update sore); notifikasi browser opsional.
+
 ### v16
 - Laporan Discord dipisah: **📝 Laporan Task** (semua anggota) dan **📊 Laporan Market** (Admin & Koordinator), masing-masing bisa di-copy.
 - **📣 Order Masuk**: pilih market, layanan, dan nominal → pengumuman siap copy. Pilihan layanan bisa diatur sendiri.

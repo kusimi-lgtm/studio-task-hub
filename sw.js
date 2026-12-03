@@ -1,9 +1,9 @@
 /* Studio Task Hub — Service Worker
    Strategi "network first": selalu ambil versi terbaru kalau online,
    pakai salinan tersimpan kalau sedang offline. */
-const CACHE = 'studio-task-hub-v16';
+const CACHE = 'studio-task-hub-v17';
 const CORE = [
-  './', './index.html', './styles.css?v=16', './config.js?v=16', './app.js?v=16', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=17', './config.js?v=17', './app.js?v=17', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png',
 ];
 
@@ -32,5 +32,16 @@ self.addEventListener('fetch', (e) => {
         return res;
       })
       .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+  );
+});
+
+// Ketuk notifikasi pengingat → buka / fokus aplikasi
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => c.url.includes(self.registration.scope));
+      return open ? open.focus() : self.clients.openWindow('./index.html');
+    })
   );
 });

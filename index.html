@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -92,7 +92,7 @@
           <div class="brand-badge">✦</div>
           <div>
             <div class="brand-title">Studio Task Hub</div>
-            <div class="brand-subtitle" id="today-date-label">Memuat tanggal...</div>
+            <div class="brand-subtitle"><span id="today-date-label">Memuat tanggal...</span> · <span id="live-clock" class="live-clock">--.--</span></div>
           </div>
         </div>
 
@@ -306,6 +306,20 @@
             </div>
           </div>
 
+          <div class="panel-card" id="reminder-panel">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">⏰ Pengingat</h3>
+            <p class="section-subtitle" style="margin-bottom: 12px;">
+              <strong>12.00</strong> istirahat &amp; update siang · <strong>16.45</strong> pulang &amp; update sore.
+              Muncul saat aplikasi sedang terbuka (termasuk di latar belakang HP, selama aplikasinya belum ditutup).
+            </p>
+            <label class="toggle-row"><input type="checkbox" id="reminder-enabled" /> Aktifkan pengingat di perangkat ini</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+              <button id="notif-permission-btn" class="btn btn-secondary btn-sm" type="button">🔔 Izinkan Notifikasi</button>
+              <button id="reminder-test-btn" class="btn btn-ghost btn-sm" type="button">Coba Pengingat</button>
+            </div>
+            <div id="notif-status" class="form-hint hint-ok" style="margin-top:8px;"></div>
+          </div>
+
           <div class="panel-card" id="my-password-panel">
             <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">🔑 Ganti Password Saya</h3>
             <p class="section-subtitle" style="margin-bottom: 14px;">
@@ -402,6 +416,7 @@
       </div>
 
       <div class="report-tabs">
+        <button class="filter-pill koor-only" data-report-tab="timeline" type="button">🌅 Timeline Tim</button>
         <button class="filter-pill active" data-report-tab="task" type="button">📝 Laporan Task</button>
         <button class="filter-pill market-only" data-report-tab="market" type="button">📊 Laporan Market</button>
         <button class="filter-pill market-only" data-report-tab="order" type="button">📣 Order Masuk</button>
@@ -411,6 +426,16 @@
       <div id="greeting-row" class="greeting-row">
         <span class="form-label" style="margin:0;">Salam:</span>
         <div id="greeting-pills" class="filter-pills"></div>
+      </div>
+
+      <!-- Timeline Tim (Koordinator, pagi) -->
+      <div class="report-pane hidden" data-pane="timeline">
+        <p class="section-subtitle" style="margin-bottom:8px;">Pembagian timeline untuk tim. Pilih siapa saja yang dimasukkan:</p>
+        <div id="timeline-pick" class="timeline-pick-list"></div>
+        <pre id="preview-timeline" class="discord-preview"></pre>
+        <div class="discord-actions" style="margin-top:12px; grid-template-columns: 1fr;">
+          <button id="copy-timeline-btn" class="btn btn-primary" type="button">📋 Copy Timeline Tim</button>
+        </div>
       </div>
 
       <!-- Laporan Task -->
@@ -435,7 +460,8 @@
 
       <!-- Laporan Market -->
       <div class="report-pane hidden" data-pane="market">
-        <p class="section-subtitle" style="margin-bottom:10px;">Berisi market yang kamu pegang. Pastikan angkanya sudah diisi & disimpan di halaman Laporan Market.</p>
+        <p class="section-subtitle" style="margin-bottom:10px;" id="market-report-hint">Berisi market yang kamu pegang. Pastikan angkanya sudah diisi & disimpan di halaman Laporan Market.</p>
+        <div id="market-pick" class="market-pick-list koor-only"></div>
         <pre id="preview-market" class="discord-preview"></pre>
         <div class="discord-actions" style="margin-top:12px;">
           <button id="goto-market-btn" class="btn btn-secondary" type="button">📊 Isi Angka Market</button>
@@ -466,6 +492,7 @@
         <div class="form-group">
           <label class="form-label" for="template-kind">Template yang diubah (milikmu sendiri)</label>
           <select id="template-kind" class="select input">
+            <option value="timeline" class="koor-only">🌅 Timeline Tim</option>
             <option value="task">📝 Laporan Task</option>
             <option value="market" class="market-only">📊 Laporan Market</option>
             <option value="order" class="market-only">📣 Order Masuk</option>
@@ -483,9 +510,18 @@
     </div>
   </div>
 
+  <div id="reminder-banner" class="reminder-banner hidden">
+    <div class="reminder-title" id="reminder-title"></div>
+    <div id="reminder-body"></div>
+    <div class="reminder-actions">
+      <button id="reminder-later-btn" class="btn btn-ghost btn-sm" type="button">Nanti</button>
+      <button id="reminder-open-btn" class="btn btn-peach-dark btn-sm" type="button">📋 Buka Laporan Task</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="config.js?v=17"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

@@ -62,11 +62,11 @@
 
 [data-theme="dark"] {
   /* Dark Mode (Matching Reference: Deep Plum-Indigo + Warm Peach) */
-  --bg-app: #2d284b;
-  --bg-surface: #3d3762;
-  --bg-surface-glass: rgba(61, 55, 98, 0.92);
-  --bg-surface-alt: #4b4475;
-  --bg-hover: #585087;
+  --bg-app: #282444;
+  --bg-surface: #373258;
+  --bg-surface-glass: rgba(55, 50, 88, 0.92);
+  --bg-surface-alt: #443d69;
+  --bg-hover: #4f487a;
   --border-color: rgba(255, 255, 255, 0.08);
   --text-primary: #f7f4fc;
   --text-secondary: #c5bede;
@@ -79,7 +79,7 @@
 
   --peach-card-bg: #f4c892;
   --peach-card-text: #2d274b;
-  --peach-card-btn: #3d3762;
+  --peach-card-btn: #373258;
   --peach-card-btn-text: #f7f4fc;
 
   --role-studio-bg: rgba(184, 168, 255, 0.2);
@@ -1567,3 +1567,28 @@ button, input, select, textarea {
 @media (max-width: 520px) { .order-grid { grid-template-columns: 1fr; } }
 .order-services-edit summary { cursor: pointer; font-size: 0.84rem; font-weight: 700; color: var(--text-secondary); }
 #discord-modal .discord-preview { white-space: pre-wrap; max-height: 280px; overflow: auto; }
+
+
+/* v17 — urutan task, tombol geser kartu, jam & pengingat */
+.order-btns { display: inline-flex; gap: 2px; }
+.order-btns .btn { padding: 4px 8px; min-width: 30px; }
+.poker-row-actions { display: flex; align-items: center; gap: 2px; }
+.poker-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.poker-nav-bar .btn { min-width: 44px; }
+.poker-nav-bar .btn:disabled { opacity: 0.35; cursor: default; }
+.poker-indicator { font-weight: 700; text-align: center; flex: 1; }
+.live-clock { font-family: var(--font-mono); font-weight: 600; margin-left: 6px; }
+.reminder-banner {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+  width: min(460px, calc(100% - 24px)); z-index: 300;
+  background: var(--peach-card-bg); color: var(--peach-card-text);
+  border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow-md);
+}
+.reminder-banner .reminder-title { font-weight: 800; margin-bottom: 4px; }
+.reminder-banner .reminder-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+.market-pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.market-pick-list label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; padding: 6px 10px; border-radius: 999px; background: var(--bg-surface-alt); cursor: pointer; }
+.timeline-pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.timeline-pick-list label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; padding: 6px 10px; border-radius: 999px; background: var(--bg-surface-alt); cursor: pointer; }
+
+.toggle-row { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }

@@ -52,6 +52,11 @@ Catatan:
 
 /* Template laporan per orang (v16) */
 const DEFAULT_REPORT_TEMPLATES = {
+  timeline: `{{salam}} teman-teman. Aku izin untuk mengirimkan timeline Panorama untuk hari {{tanggal}}:
+
+{{timeline_tim}}
+
+Semangaatt teman-teman ✨`,
   task: `{{salam}} semua. Izin mengirimkan update {{nama}} untuk hari {{tanggal}}
 
 *To-do list:*
@@ -82,6 +87,7 @@ const DEFAULT_ORDER_SERVICES = [
 ];
 
 const TEMPLATE_VARS = {
+  timeline: ['salam', 'tanggal', 'timeline_tim', 'nama'],
   task: ['salam', 'nama', 'tanggal', 'bulan', 'role', 'todo_numbered', 'catatan', 'challenge'],
   market: ['salam', 'nama', 'tanggal', 'bulan', 'market_blocks', 'panorama_total'],
   order: ['salam', 'nama', 'market', 'layanan', 'nominal', 'tanggal'],
@@ -747,6 +753,42 @@ function peopleForDisplay(filterKey, items) {
   return list;
 }
 
+/* Urutan prioritas: angka "order" kecil = paling atas */
+function byOrder(list) {
+  return list
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (a.t.order ?? 1e9) - (b.t.order ?? 1e9) || a.i - b.i)
+    .map((x) => x.t);
+}
+
+/** Geser task naik/turun di antara task milik orang yang sama (dan tanggal yang sama untuk harian) */
+function moveTask(collection, task, dir) {
+  const siblings = byOrder(
+    appState[collection].filter(
+      (t) => t.assignee === task.assignee && (collection !== 'dailyTasks' || t.date === task.date)
+    )
+  );
+  const idx = siblings.indexOf(task);
+  const to = idx + dir;
+  if (idx < 0 || to < 0 || to >= siblings.length) return;
+  [siblings[idx], siblings[to]] = [siblings[to], siblings[idx]];
+  siblings.forEach((t, i) => {
+    if (t.order !== i + 1) t.order = i + 1;
+  });
+  syncToCloudIfConfigured();
+}
+
+function orderButtonsHTML() {
+  return `<span class="order-btns"><button type="button" class="btn btn-ghost btn-sm move-up-btn" title="Naikkan prioritas">↑</button><button type="button" class="btn btn-ghost btn-sm move-down-btn" title="Turunkan prioritas">↓</button></span>`;
+}
+
+function wireOrderButtons(el, collection, task, rerender) {
+  const up = el.querySelector('.move-up-btn');
+  const down = el.querySelector('.move-down-btn');
+  if (up) up.addEventListener('click', (e) => { e.preventDefault(); moveTask(collection, task, -1); rerender(); });
+  if (down) down.addEventListener('click', (e) => { e.preventDefault(); moveTask(collection, task, 1); rerender(); });
+}
+
 function belongsTo(item, person) {
   return person.id === '__none' ? !userById(item.assignee) : item.assignee === person.id;
 }
@@ -1008,7 +1050,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
 
   rolesToShow.forEach((person) => {
     const role = person.role;
-    const tasks = appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t));
+    const tasks = byOrder(appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t)));
     if (tasks.length === 0 && rolesToShow.length > 1) return;
     totalRendered += tasks.length;
 
@@ -1058,6 +1100,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
             ${
               editable
                 ? `<div class="task-actions">
+                     ${tasks.length > 1 ? orderButtonsHTML() : ''}
                      <button class="btn btn-secondary btn-sm edit-daily-btn" type="button">Edit</button>
                      <button class="btn btn-ghost btn-sm delete-daily-btn" type="button">Hapus</button>
                    </div>`
@@ -1074,6 +1117,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
         });
 
         if (editable) {
+          wireOrderButtons(card, 'dailyTasks', task, renderDailyTasks);
           card.querySelector('.edit-daily-btn').addEventListener('click', () => openDailyModal(task));
           card.querySelector('.delete-daily-btn').addEventListener('click', () => {
             appState.dailyTasks = appState.dailyTasks.filter((t) => t.id !== task.id);
@@ -1110,13 +1154,34 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
   if (rolesToShow.length > 1) {
     const navBar = document.createElement('div');
     navBar.className = 'poker-nav-bar';
-    navBar.innerHTML = `<span class="section-subtitle">👈 Geser kartu untuk pindah antara ${rolesToShow.map((p) => escapeHTML(p.name)).join(' & ')} 👉</span>`;
+    navBar.innerHTML = `
+      <button type="button" class="btn btn-secondary btn-sm poker-prev" title="Kartu sebelumnya">◀</button>
+      <span class="section-subtitle poker-indicator"></span>
+      <button type="button" class="btn btn-secondary btn-sm poker-next" title="Kartu berikutnya">▶</button>`;
     wrapper.appendChild(navBar);
+    const go = (dir) => {
+      const cards = [...carousel.querySelectorAll('.poker-card')];
+      const cur = pokerIndex(carousel, cards);
+      const target = cards[Math.max(0, Math.min(cards.length - 1, cur + dir))];
+      if (target) carousel.scrollTo({ left: target.offsetLeft - carousel.offsetLeft - (carousel.clientWidth - target.clientWidth) / 2, behavior: 'smooth' });
+    };
+    navBar.querySelector('.poker-prev').addEventListener('click', () => go(-1));
+    navBar.querySelector('.poker-next').addEventListener('click', () => go(1));
+    const updateIndicator = () => {
+      const cards = [...carousel.querySelectorAll('.poker-card')];
+      const i = pokerIndex(carousel, cards);
+      const p = rolesToShow[i];
+      navBar.querySelector('.poker-indicator').textContent = p ? `${p.name} · ${i + 1}/${cards.length}` : '';
+      navBar.querySelector('.poker-prev').disabled = i <= 0;
+      navBar.querySelector('.poker-next').disabled = i >= cards.length - 1;
+    };
+    carousel.addEventListener('scroll', () => requestAnimationFrame(updateIndicator));
+    setTimeout(updateIndicator, 0);
   }
 
   rolesToShow.forEach((person) => {
     const role = person.role;
-    const tasks = appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t));
+    const tasks = byOrder(appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t)));
     const editable = canEditItem({ assignee: person.id, role });
     const doneNum = tasks.filter((t) => t.done).length;
 
@@ -1154,7 +1219,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
           </label>
           ${
             editable
-              ? `<button type="button" class="btn btn-ghost btn-sm poker-edit-btn" style="padding:4px 8px;" title="Edit">✏️</button>`
+              ? `<div class="poker-row-actions">${tasks.length > 1 ? orderButtonsHTML() : ''}<button type="button" class="btn btn-ghost btn-sm poker-edit-btn" style="padding:4px 8px;" title="Edit">✏️</button></div>`
               : ''
           }
         `;
@@ -1167,6 +1232,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
         });
 
         if (editable) {
+          wireOrderButtons(row, 'dailyTasks', task, renderDailyTasks);
           row.querySelector('.poker-edit-btn').addEventListener('click', () => openDailyModal(task));
         }
         listEl.appendChild(row);
@@ -1184,6 +1250,19 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
   viewport.appendChild(wrapper);
 }
 
+/** Kartu mana yang paling dekat ke tengah carousel */
+function pokerIndex(carousel, cards) {
+  const center = carousel.scrollLeft + carousel.clientWidth / 2;
+  let best = 0;
+  let bestDist = Infinity;
+  cards.forEach((c, i) => {
+    const mid = c.offsetLeft - carousel.offsetLeft + c.clientWidth / 2;
+    const d = Math.abs(mid - center);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  return best;
+}
+
 function renderWeeklyTasks() {
   renderRoleFilterPills('weekly-role-filters', weeklyRoleFilter, (key) => {
     weeklyRoleFilter = key;
@@ -1198,7 +1277,7 @@ function renderWeeklyTasks() {
 
   rolesToShow.forEach((person) => {
     const role = person.role;
-    const tasks = appState.weeklyTasks.filter((t) => belongsTo(t, person));
+    const tasks = byOrder(appState.weeklyTasks.filter((t) => belongsTo(t, person)));
     if (tasks.length === 0 && rolesToShow.length > 1) return;
     totalRendered += tasks.length;
 
@@ -1242,6 +1321,7 @@ function renderWeeklyTasks() {
               editable
                 ? `<div class="task-actions">
                      <button class="btn btn-primary btn-sm push-today-btn" type="button">+ Ke Hari Ini</button>
+                     ${tasks.length > 1 ? orderButtonsHTML() : ''}
                      <button class="btn btn-secondary btn-sm edit-weekly-btn" type="button">Edit</button>
                      <button class="btn btn-ghost btn-sm delete-weekly-btn" type="button">Hapus</button>
                    </div>`
@@ -1273,6 +1353,7 @@ function renderWeeklyTasks() {
             syncToCloudIfConfigured();
             showToast(`Masuk ke Task Harian (${selectedDate})`);
           });
+          wireOrderButtons(card, 'weeklyTasks', task, renderWeeklyTasks);
           card.querySelector('.edit-weekly-btn').addEventListener('click', () => openWeeklyModal(task));
           card.querySelector('.delete-weekly-btn').addEventListener('click', () => {
             appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== task.id);
@@ -1682,6 +1763,7 @@ function renderRoutinesAndSettings() {
           ${
             isKoordinator()
               ? `<div class="task-actions">
+                   <button class="btn btn-secondary btn-sm edit-rt-btn" type="button">Edit</button>
                    <button class="btn btn-secondary btn-sm toggle-rt-btn" type="button">${rt.active ? 'Jeda' : 'Aktifkan'}</button>
                    <button class="btn btn-ghost btn-sm delete-rt-btn" type="button">Hapus</button>
                  </div>`
@@ -1691,6 +1773,7 @@ function renderRoutinesAndSettings() {
       `;
 
       if (isKoordinator()) {
+        card.querySelector('.edit-rt-btn').addEventListener('click', () => openRoutineModal(rt));
         card.querySelector('.toggle-rt-btn').addEventListener('click', () => {
           rt.active = !rt.active;
           syncToCloudIfConfigured();
@@ -1721,6 +1804,7 @@ function renderRoutinesAndSettings() {
   }
 
   renderPasswordLog();
+  renderReminderSettings();
 
   if (isKoordinator()) {
     const usersList = document.getElementById('users-password-list');
@@ -1814,6 +1898,81 @@ function renderRoutinesAndSettings() {
       usersList.appendChild(card);
     });
   }
+}
+
+/* ---------- Jam & pengingat ---------- */
+const REMINDER_KEY = 'studio_task_hub_reminders_v1';
+const REMINDERS = [
+  { at: '12:00', title: '⏰ 12.00 — Waktunya istirahat!', body: 'Jangan lupa kirim update siang ☀️', greeting: 'siang' },
+  { at: '16:45', title: '⏰ 16.45 — Waktunya pulang!', body: 'Kirim update sore dulu sebelum pulang 🌇', greeting: 'sore' },
+];
+let activeReminder = null;
+
+function remindersEnabled() {
+  return localStorage.getItem(REMINDER_KEY) !== 'off';
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function tickClock() {
+  const now = new Date();
+  const el = document.getElementById('live-clock');
+  if (el) el.textContent = `${pad2(now.getHours())}.${pad2(now.getMinutes())}.${pad2(now.getSeconds())}`;
+  if (now.getSeconds() === 0) {
+    const dl = document.getElementById('today-date-label');
+    if (dl) dl.textContent = formatDateIndo(getTodayISO());
+  }
+}
+
+function checkReminders() {
+  if (!currentUser || !remindersEnabled()) return;
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const today = getTodayISO();
+  REMINDERS.forEach((r) => {
+    const [h, m] = r.at.split(':').map(Number);
+    const start = h * 60 + m;
+    const key = `studio_task_hub_reminded_${today}_${r.at}`;
+    if (mins >= start && mins < start + 60 && !localStorage.getItem(key)) {
+      localStorage.setItem(key, '1');
+      showReminder(r);
+    }
+  });
+}
+
+function showReminder(r) {
+  activeReminder = r;
+  document.getElementById('reminder-title').textContent = r.title;
+  document.getElementById('reminder-body').textContent = r.body;
+  document.getElementById('reminder-banner').classList.remove('hidden');
+  if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const opts = { body: r.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: `reminder-${r.at}` };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then((reg) => reg.showNotification(r.title, opts)).catch(() => {
+        try { new Notification(r.title, opts); } catch (e) {}
+      });
+    } else {
+      try { new Notification(r.title, opts); } catch (e) {}
+    }
+  }
+}
+
+function hideReminder() {
+  document.getElementById('reminder-banner').classList.add('hidden');
+}
+
+function renderReminderSettings() {
+  const cb = document.getElementById('reminder-enabled');
+  if (cb) cb.checked = remindersEnabled();
+  const st = document.getElementById('notif-status');
+  if (!st) return;
+  if (!('Notification' in window)) st.textContent = 'Browser ini belum mendukung notifikasi; pengingat tetap muncul di dalam aplikasi.';
+  else if (Notification.permission === 'granted') st.textContent = '🔔 Notifikasi diizinkan di perangkat ini.';
+  else if (Notification.permission === 'denied') st.textContent = 'Notifikasi diblokir browser. Pengingat tetap muncul di dalam aplikasi.';
+  else st.textContent = 'Notifikasi belum diizinkan; pengingat tetap muncul di dalam aplikasi.';
 }
 
 /* ---------- Anggota tim ---------- */
@@ -2208,21 +2367,44 @@ function openKPIModal(existing = null) {
   });
 }
 
-function openRoutineModal() {
+function openRoutineModal(existing = null) {
   const html = `
     <div class="form-group">
       <label class="form-label">Judul Task Rutin Harian</label>
-      <input name="title" class="input" required placeholder="Contoh: Cek antrian revisi klien" />
+      <input name="title" class="input" required placeholder="Contoh: Cek antrian revisi klien" value="${existing ? escapeHTML(existing.title) : ''}" />
     </div>
     <div class="form-group">
       <label class="form-label">Catatan (Opsional)</label>
-      <textarea name="desc" class="textarea"></textarea>
+      <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
     </div>
     <div class="form-group">
       <label class="form-label">Otomatis Muncul Untuk</label>
-      <select name="assignee" class="select">${personSelectOptions(currentUser.id)}</select>
+      <select name="assignee" class="select">${personSelectOptions(existing ? existing.assignee : currentUser.id)}</select>
     </div>
+    ${existing ? '<p class="section-subtitle">Perubahan juga diterapkan ke task rutin hari ini yang belum dicentang.</p>' : ''}
   `;
+
+  if (existing) {
+    openEntityModal('Edit Template Task Rutin', html, (fd) => {
+      existing.title = fd.get('title').trim();
+      existing.desc = fd.get('desc').trim();
+      assigneeFields(existing, fd.get('assignee'));
+      // Task rutin hari ini yang belum selesai ikut diperbarui
+      appState.dailyTasks.forEach((t) => {
+        if (t.routineId === existing.id && t.date >= getTodayISO() && !t.done) {
+          t.title = existing.title;
+          t.desc = existing.desc;
+          t.assignee = existing.assignee;
+          t.role = existing.role;
+        }
+      });
+      syncToCloudIfConfigured();
+      renderRoutinesAndSettings();
+      renderDailyTasks();
+      showToast('Template rutin diperbarui');
+    });
+    return;
+  }
 
   openEntityModal('Tambah Template Task Rutin', html, (fd) => {
     appState.routineTemplates.push(assigneeFields({
@@ -2309,11 +2491,53 @@ function baseVars() {
 
 function reportMarkets() {
   const mine = getOrderedMarkets().mine;
-  return mine.length || !isKoordinator() ? mine : getMarkets();
+  if (isKoordinator()) {
+    const pick = appState.discordTemplates && appState.discordTemplates[`marketpick:${currentUser.id}`];
+    if (Array.isArray(pick)) return getMarkets().filter((m) => pick.includes(m.id));
+    return mine.length ? mine : getMarkets();
+  }
+  return mine;
+}
+
+/* ---------- Timeline Tim (Koordinator, pagi) ---------- */
+function timelineMembers() {
+  return sortPeople((appState.users || []).filter((u) => u.role !== 'koordinator'));
+}
+
+function timelinePick() {
+  const pick = appState.discordTemplates && appState.discordTemplates[`timelinepick:${currentUser.id}`];
+  return Array.isArray(pick) ? pick : timelineMembers().map((u) => u.id);
+}
+
+function buildTimelineReport() {
+  const pick = timelinePick();
+  const blocks = sortPeople((appState.users || []).filter((u) => pick.includes(u.id))).map((u) => {
+    const tasks = byOrder(appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === u.id));
+    const lines = tasks.length ? tasks.map((t, i) => `${i + 1}. ${t.title}`).join('\n') : '1. (belum ada task)';
+    return `${u.name}:\n${lines}`;
+  });
+  return fillTemplate(getReportTemplate('timeline'), {
+    ...baseVars(),
+    timeline_tim: blocks.length ? blocks.join('\n\n') : '(belum ada anggota dipilih)',
+  });
+}
+
+function renderPickList(boxId, items, selected, storeKey) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = items
+    .map((it) => `<label><input type="checkbox" value="${escapeHTML(it.id)}" ${selected.includes(it.id) ? 'checked' : ''} /> ${escapeHTML(it.label)}</label>`)
+    .join('') || '<span class="section-subtitle">Belum ada data.</span>';
+  box.querySelectorAll('input').forEach((cb) =>
+    cb.addEventListener('change', () => {
+      appState.discordTemplates[storeKey] = [...box.querySelectorAll('input:checked')].map((x) => x.value);
+      syncToCloudIfConfigured();
+      refreshDiscordPreview();
+    })
+  );
 }
 
 function buildTaskReport() {
-  const tasks = appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === currentUser.id);
+  const tasks = byOrder(appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === currentUser.id));
   const notes = getNotesForDate(selectedDate);
   return fillTemplate(getReportTemplate('task'), {
     ...baseVars(),
@@ -2440,6 +2664,7 @@ function fillOrderSelects() {
 }
 
 function refreshDiscordPreview() {
+  if (reportTab === 'timeline') document.getElementById('preview-timeline').textContent = buildTimelineReport();
   if (reportTab === 'task') document.getElementById('preview-task').textContent = buildTaskReport();
   if (reportTab === 'market') document.getElementById('preview-market').textContent = buildMarketReport();
   if (reportTab === 'order') document.getElementById('preview-order').textContent = buildOrderReport();
@@ -2456,7 +2681,26 @@ function showTemplateEditor() {
 function setReportTab(tab) {
   const market = canAccessMarket();
   if (!market && (tab === 'market' || tab === 'order')) tab = 'task';
+  if (!isKoordinator() && tab === 'timeline') tab = 'task';
+  // Timeline pagi memakai "Selamat pagi"; keluar dari timeline kembali ke salam sesuai jam.
+  // Pindah antar tab lain tidak mengubah salam yang sudah dipilih.
+  if (tab === 'timeline' && reportTab !== 'timeline') {
+    reportGreeting = allowedGreetings().includes('pagi') ? 'pagi' : defaultGreeting();
+    renderGreetingPills();
+  } else if (reportTab === 'timeline' && tab !== 'timeline' && tab !== 'template') {
+    reportGreeting = defaultGreeting();
+    renderGreetingPills();
+  }
   reportTab = tab;
+  if (tab === 'timeline') {
+    renderPickList('timeline-pick', timelineMembers().map((u) => ({ id: u.id, label: `${u.name} · ${roleShortLabel(u.role)}` })), timelinePick(), `timelinepick:${currentUser.id}`);
+  }
+  if (tab === 'market' && isKoordinator()) {
+    renderPickList('market-pick', getMarkets().map((m) => ({ id: m.id, label: `${m.icon || '🛒'} ${m.name}` })), reportMarkets().map((m) => m.id), `marketpick:${currentUser.id}`);
+  }
+  document.getElementById('market-report-hint').textContent = isKoordinator()
+    ? 'Centang market yang ingin dilaporkan (misalnya untuk grup mentor). Pilihan tersimpan.'
+    : 'Berisi market yang kamu pegang. Pastikan angkanya sudah diisi & disimpan di halaman Laporan Market.';
   document.querySelectorAll('[data-report-tab]').forEach((b) => b.classList.toggle('active', b.dataset.reportTab === tab));
   document.querySelectorAll('.report-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
   document.getElementById('greeting-row').classList.toggle('hidden', tab === 'template');
@@ -2468,14 +2712,23 @@ function setReportTab(tab) {
 function openDiscordModal(tab = 'task') {
   renderMarketAndNotes();
   const market = canAccessMarket();
+  const koor = isKoordinator();
   document.querySelectorAll('#discord-modal .market-only').forEach((el) => {
     el.classList.toggle('hidden', !market);
     if (el.tagName === 'OPTION') el.disabled = !market;
   });
-  reportGreeting = null;
+  document.querySelectorAll('#discord-modal .koor-only').forEach((el) => {
+    el.classList.toggle('hidden', !koor);
+    if (el.tagName === 'OPTION') el.disabled = !koor;
+  });
+  // "auto": Koordinator di pagi hari langsung ke Timeline Tim
+  if (tab === 'auto') tab = koor && new Date().getHours() < 11 ? 'timeline' : 'task';
+  if (tab === 'preview') tab = 'task';
+  reportGreeting = tab === 'timeline' && allowedGreetings().includes('pagi') ? 'pagi' : defaultGreeting();
   renderGreetingPills();
   document.getElementById('discord-modal').classList.remove('hidden');
-  setReportTab(tab === 'preview' ? 'task' : tab);
+  reportTab = tab;
+  setReportTab(tab);
 }
 
 async function copyReport(text, label) {
@@ -2629,6 +2882,33 @@ async function init() {
     if (needsRender && !isUserBusy()) safeRenderAfterSync();
   });
 
+  // Jam & pengingat
+  tickClock();
+  setInterval(tickClock, 1000);
+  setInterval(checkReminders, 15000);
+  setTimeout(checkReminders, 3000);
+  document.getElementById('reminder-later-btn').addEventListener('click', hideReminder);
+  document.getElementById('reminder-open-btn').addEventListener('click', () => {
+    hideReminder();
+    if (!currentUser) return;
+    openDiscordModal('task');
+    if (activeReminder && allowedGreetings().includes(activeReminder.greeting)) {
+      reportGreeting = activeReminder.greeting;
+      renderGreetingPills();
+      refreshDiscordPreview();
+    }
+  });
+  document.getElementById('reminder-enabled').addEventListener('change', (e) => {
+    localStorage.setItem(REMINDER_KEY, e.target.checked ? 'on' : 'off');
+    showToast(e.target.checked ? 'Pengingat aktif' : 'Pengingat dimatikan di perangkat ini');
+  });
+  document.getElementById('notif-permission-btn').addEventListener('click', async () => {
+    if (!('Notification' in window)) return showToast('Browser ini tidak mendukung notifikasi');
+    await Notification.requestPermission();
+    renderReminderSettings();
+  });
+  document.getElementById('reminder-test-btn').addEventListener('click', () => showReminder(REMINDERS[new Date().getHours() < 14 ? 0 : 1]));
+
   // Ikon mata di kolom password
   enhancePasswordInputs();
   new MutationObserver(() => enhancePasswordInputs()).observe(document.body, { childList: true, subtree: true });
@@ -2765,7 +3045,8 @@ async function init() {
   });
 
   // Laporan Discord: task, market, order masuk, template (per orang)
-  document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('task'));
+  document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('auto'));
+  document.getElementById('copy-timeline-btn').addEventListener('click', () => copyReport(buildTimelineReport(), 'Timeline tim'));
   document.getElementById('open-discord-btn').addEventListener('click', () => {
     document.getElementById('daily-options-popover').classList.add('hidden');
     openDiscordModal('template');
