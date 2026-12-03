@@ -1819,6 +1819,7 @@ function renderRoutinesAndSettings() {
 
   renderPasswordLog();
   renderReminderSettings();
+  renderChannelSettings();
 
   if (isKoordinator()) {
     const usersList = document.getElementById('users-password-list');
@@ -2763,6 +2764,7 @@ function setReportTab(tab) {
   document.getElementById('greeting-row').classList.toggle('hidden', tab === 'template');
   if (tab === 'order') fillOrderSelects();
   if (tab === 'template') showTemplateEditor();
+  updateCopyLabels();
   refreshDiscordPreview();
 }
 
@@ -2788,10 +2790,108 @@ function openDiscordModal(tab = 'task') {
   setReportTab(tab);
 }
 
-async function copyReport(text, label) {
-  const ok = await copyText(text);
-  showToast(ok ? `${label} berhasil di-copy! 📋` : 'Gagal copy otomatis — salin manual dari preview');
+/* ---------- Copy lalu buka channel Discord ---------- */
+const DISCORD_APP_KEY = 'studio_task_hub_discord_app_v1';
+
+function teamChannels() {
+  const c = appState.discordTemplates && appState.discordTemplates['channels:team'];
+  return c && typeof c === 'object' ? c : {};
+}
+
+function mentorChannel() {
+  const c = appState.discordTemplates && appState.discordTemplates[`channels:${currentUser.id}`];
+  return isKoordinator() && c && c.mentor ? c.mentor : '';
+}
+
+/** Link channel untuk jenis laporan: task/timeline → studio, market → market, order → order/market, mentor */
+function channelFor(kind) {
+  const c = teamChannels();
+  if (kind === 'task' || kind === 'timeline') return c.studio || '';
+  if (kind === 'market') return c.market || '';
+  if (kind === 'order') return c.order || c.market || '';
+  if (kind === 'mentor') return mentorChannel();
+  return '';
+}
+
+function isDiscordLink(url) {
+  return /^(https:\/\/(www\.|ptb\.|canary\.)?discord(app)?\.com\/channels\/(\d+|@me)\/\d+|discord:\/\/)/.test(url || '');
+}
+
+function openDiscordChannel(url) {
+  if (!url) return;
+  let target = url;
+  // Mode aplikasi desktop: https://discord.com/channels/... → discord://-/channels/...
+  if (localStorage.getItem(DISCORD_APP_KEY) === 'on') {
+    target = url.replace(/^https:\/\/(www\.|ptb\.|canary\.)?discord(app)?\.com\//, 'discord://-/');
+  }
+  const w = window.open(target, '_blank', 'noopener');
+  if (!w && target.startsWith('discord://')) location.href = target;
+}
+
+/** Copy teks; kalau channel diatur, Discord langsung dibuka di channel tersebut */
+async function copyReport(text, label, kind = null) {
+  const url = kind ? channelFor(kind) : '';
+  const copying = copyText(text); // mulai copy selagi halaman masih aktif
+  if (url) openDiscordChannel(url); // dibuka dalam klik yang sama supaya tidak diblokir browser
+  const ok = await copying;
+  if (!ok) showToast('Gagal copy otomatis — salin manual dari preview');
+  else showToast(url ? `${label} di-copy 📋 — tinggal tempel di Discord` : `${label} berhasil di-copy! 📋`);
   return ok;
+}
+
+function updateCopyLabels() {
+  const set = (id, kind, plain, withCh) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = channelFor(kind) ? withCh : plain;
+  };
+  set('copy-timeline-btn', 'timeline', '📋 Copy Timeline Tim', '📋 Copy & Buka Discord');
+  set('copy-task-btn', 'task', '📋 Simpan & Copy', '📋 Simpan, Copy & Buka Discord');
+  set('copy-market-btn', 'market', '📋 Copy Laporan Market', '📋 Copy & Buka Channel Market');
+  set('copy-order-btn', 'order', '📋 Copy Pengumuman Order', '📋 Copy & Buka Discord');
+  const mentorBtn = document.getElementById('copy-mentor-btn');
+  if (mentorBtn) mentorBtn.classList.toggle('hidden', !isKoordinator() || !mentorChannel());
+}
+
+function renderChannelSettings() {
+  const koor = isKoordinator() && !guestMode;
+  const c = teamChannels();
+  document.getElementById('channel-fields').classList.toggle('hidden', !koor);
+  const ro = document.getElementById('channel-readonly');
+  ro.classList.toggle('hidden', koor);
+  if (koor) {
+    document.getElementById('ch-studio').value = c.studio || '';
+    document.getElementById('ch-market').value = c.market || '';
+    document.getElementById('ch-order').value = c.order || '';
+    document.getElementById('ch-mentor').value = mentorChannel();
+  } else {
+    const rows = [
+      ['Update studio', c.studio],
+      ...(canAccessMarket() ? [['Laporan market', c.market], ['Order masuk', c.order || c.market]] : []),
+    ];
+    ro.innerHTML = rows.map(([n, v]) => `${n}: ${v ? '✅ sudah diatur' : '— belum diatur Koordinator'}`).join('<br>');
+  }
+  document.getElementById('discord-app-mode').checked = localStorage.getItem(DISCORD_APP_KEY) === 'on';
+}
+
+function saveChannels() {
+  const msg = document.getElementById('channel-msg');
+  const vals = {};
+  let bad = '';
+  ['studio', 'market', 'order', 'mentor'].forEach((k) => {
+    const v = document.getElementById(`ch-${k}`).value.trim();
+    if (v && !isDiscordLink(v)) bad = bad || k;
+    vals[k] = v;
+  });
+  if (bad) {
+    msg.textContent = 'Link harus berupa link channel Discord, contoh: https://discord.com/channels/123…/456…';
+    msg.className = 'form-hint hint-error';
+    return;
+  }
+  appState.discordTemplates['channels:team'] = { studio: vals.studio, market: vals.market, order: vals.order };
+  appState.discordTemplates[`channels:${currentUser.id}`] = { mentor: vals.mentor };
+  syncToCloudIfConfigured();
+  msg.textContent = '✅ Channel disimpan & berlaku untuk seluruh tim.';
+  msg.className = 'form-hint hint-ok';
 }
 
 /* ==========================================================================
@@ -3104,7 +3204,13 @@ async function init() {
 
   // Laporan Discord: task, market, order masuk, template (per orang)
   document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('auto'));
-  document.getElementById('copy-timeline-btn').addEventListener('click', () => copyReport(buildTimelineReport(), 'Timeline tim'));
+  document.getElementById('copy-timeline-btn').addEventListener('click', () => copyReport(buildTimelineReport(), 'Timeline tim', 'timeline'));
+  document.getElementById('copy-mentor-btn').addEventListener('click', () => copyReport(buildMarketReport(), 'Laporan untuk mentor', 'mentor'));
+  document.getElementById('save-channels-btn').addEventListener('click', saveChannels);
+  document.getElementById('discord-app-mode').addEventListener('change', (e) => {
+    localStorage.setItem(DISCORD_APP_KEY, e.target.checked ? 'on' : 'off');
+    showToast(e.target.checked ? 'Discord dibuka lewat aplikasi desktop' : 'Discord dibuka lewat browser / aplikasi HP');
+  });
   document.getElementById('open-discord-btn').addEventListener('click', () => {
     document.getElementById('daily-options-popover').classList.add('hidden');
     openDiscordModal('template');
@@ -3140,10 +3246,10 @@ async function init() {
   });
   document.getElementById('copy-task-btn').addEventListener('click', async () => {
     saveNotes();
-    if (await copyReport(buildTaskReport(), 'Laporan task')) discordModal.classList.add('hidden');
+    if (await copyReport(buildTaskReport(), 'Laporan task', 'task')) discordModal.classList.add('hidden');
     else document.querySelector('.discord-preview-details').open = true;
   });
-  document.getElementById('copy-market-btn').addEventListener('click', () => copyReport(buildMarketReport(), 'Laporan market'));
+  document.getElementById('copy-market-btn').addEventListener('click', () => copyReport(buildMarketReport(), 'Laporan market', 'market'));
   document.getElementById('goto-market-btn').addEventListener('click', () => {
     discordModal.classList.add('hidden');
     switchTab('market');
@@ -3154,7 +3260,7 @@ async function init() {
       document.getElementById('order-nominal').focus();
       return;
     }
-    copyReport(buildOrderReport(), 'Pengumuman order');
+    copyReport(buildOrderReport(), 'Pengumuman order', 'order');
   });
   document.getElementById('save-services-btn').addEventListener('click', () => {
     const list = document.getElementById('order-services-input').value

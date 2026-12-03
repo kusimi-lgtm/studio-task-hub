@@ -69,6 +69,11 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v19
+- **Copy & Buka Discord**: setelah laporan di-copy, Discord langsung terbuka di channel tujuannya (tinggal tempel & kirim, dari akun sendiri).
+- Koordinator mengatur link channel di ⚙️ Pengaturan → 🔗 Channel Discord: update studio (task & timeline), laporan market, order masuk, dan grup mentor (privat).
+- Opsi per perangkat: buka lewat aplikasi Discord desktop.
+
 ### v18
 - Tombol **🗑 Hapus** di jendela Edit (task harian, task mingguan, KPI, template rutin); klik 2x untuk yakin.
 - Perbaikan: task rutin yang dihapus tidak muncul lagi saat aplikasi dibuka ulang.

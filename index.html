@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -306,6 +306,24 @@
             </div>
           </div>
 
+          <div class="panel-card" id="discord-channel-panel">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">🔗 Channel Discord</h3>
+            <p class="section-subtitle" style="margin-bottom: 12px;">
+              Setelah laporan di-copy, Discord langsung terbuka di channel ini — tinggal tempel (Ctrl+V / tahan → Tempel) lalu kirim.
+              Ambil link channel: klik kanan / tahan nama channel → <strong>Salin Tautan</strong>.
+            </p>
+            <div id="channel-fields">
+              <div class="form-group"><label class="form-label" for="ch-studio">Channel update studio (Laporan Task & Timeline)</label><input id="ch-studio" class="input channel-input" placeholder="https://discord.com/channels/…" /></div>
+              <div class="form-group"><label class="form-label" for="ch-market">Channel laporan market (khusus Admin)</label><input id="ch-market" class="input channel-input" placeholder="https://discord.com/channels/…" /></div>
+              <div class="form-group"><label class="form-label" for="ch-order">Channel pengumuman order (kosongkan = sama dengan channel market)</label><input id="ch-order" class="input channel-input" placeholder="https://discord.com/channels/…" /></div>
+              <div class="form-group"><label class="form-label" for="ch-mentor">Grup mentor (hanya terlihat oleh Koordinator)</label><input id="ch-mentor" class="input channel-input" placeholder="https://discord.com/channels/…" /></div>
+              <div id="channel-msg" class="form-hint"></div>
+              <button id="save-channels-btn" class="btn btn-primary btn-sm" type="button">Simpan Channel</button>
+            </div>
+            <div id="channel-readonly" class="section-subtitle hidden"></div>
+            <label class="toggle-row" style="margin-top:12px;"><input type="checkbox" id="discord-app-mode" /> Di perangkat ini, buka lewat aplikasi Discord desktop (bukan browser)</label>
+          </div>
+
           <div class="panel-card" id="reminder-panel">
             <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">⏰ Pengingat</h3>
             <p class="section-subtitle" style="margin-bottom: 12px;">
@@ -468,6 +486,7 @@
           <button id="goto-market-btn" class="btn btn-secondary" type="button">📊 Isi Angka Market</button>
           <button id="copy-market-btn" class="btn btn-primary" type="button">📋 Copy Laporan Market</button>
         </div>
+        <button id="copy-mentor-btn" class="btn btn-secondary koor-only" type="button" style="width:100%; margin-top:8px;">📋 Copy & Buka Grup Mentor</button>
       </div>
 
       <!-- Order Masuk -->
@@ -522,7 +541,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="config.js?v=19"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>
