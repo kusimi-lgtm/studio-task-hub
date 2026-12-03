@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v12)
+ * Studio Task Hub — Google Apps Script Backend (v13)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -30,7 +30,7 @@ const SHEET_NAMES = {
 const CHUNK_SIZE = 40000;
 
 const ARRAY_COLLECTIONS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
-const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates'];
+const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 /* ------------------------------------------------------------------------ */
 /* Penyimpanan                                                              */
@@ -160,8 +160,22 @@ function canWrite(state, user, change) {
     case 'kpis':
       return roles.length > 0 && roles.every(roleAllowed);
     case 'routineTemplates':
-    case 'users':
       return false;
+    case 'users':
+      // Anggota hanya boleh mengganti password miliknya sendiri (nama & role tetap)
+      return (
+        key === user.id &&
+        !!before &&
+        !!after &&
+        after.id === before.id &&
+        after.name === before.name &&
+        after.role === before.role &&
+        typeof after.passwordHash === 'string' &&
+        after.passwordHash.length > 0
+      );
+    case 'passwordLog':
+      // Catatan riwayat: anggota hanya boleh menambah catatan untuk dirinya sendiri
+      return !before && !!after && after.userId === user.id && after.by === user.id;
     case 'markets':
     case 'marketByDate':
       return user.role === 'admin';
@@ -194,6 +208,7 @@ function filterStateForUser(state, user) {
   copy.routineTemplates = (state.routineTemplates || []).filter(notKoor);
   copy.notesByDate = notes;
   copy.discordTemplates = templates;
+  delete copy.passwordLog; // riwayat ganti password hanya untuk Koordinator
   // Hash password orang lain tidak dikirim (hanya milik sendiri)
   copy.users = (state.users || []).map((u) =>
     u.id === user.id ? u : { id: u.id, name: u.name, role: u.role }
@@ -297,5 +312,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply({ ok: true, app: 'Studio Task Hub', version: 12 });
+  return reply({ ok: true, app: 'Studio Task Hub', version: 13 });
 }

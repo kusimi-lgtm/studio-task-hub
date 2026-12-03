@@ -266,6 +266,7 @@ function getDefaultMarkets() {
 function ensureStateShape(state) {
   if (!state.marketByDate) state.marketByDate = {};
   if (!state.notesByDate) state.notesByDate = {};
+  if (!state.passwordLog) state.passwordLog = {};
   if (!Array.isArray(state.markets)) {
     // Migrasi dari format lama (marketConfig: { vgen, etsy })
     const defaults = getDefaultMarkets();
@@ -337,7 +338,7 @@ function saveLocalState() {
    ========================================================================== */
 
 const SYNC_ARRAYS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
-const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates'];
+const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
 let syncInFlight = false;
@@ -391,13 +392,40 @@ function applyChangeLocal(state, change) {
     const idx = arr.findIndex((x) => x && x.id === key);
     if (change.del) {
       if (idx >= 0) arr.splice(idx, 1);
-    } else if (idx >= 0) arr[idx] = change.v;
+    } else if (idx >= 0) replaceContents(arr[idx], change.v);
     else arr.push(change.v);
   } else if (SYNC_MAPS.includes(coll)) {
     state[coll] = state[coll] || {};
     if (change.del) delete state[coll][key];
     else state[coll][key] = change.v;
   }
+}
+
+function replaceContents(target, source) {
+  Object.keys(target).forEach((k) => {
+    if (!(k in source)) delete target[k];
+  });
+  Object.assign(target, source);
+  return target;
+}
+
+/* Perbarui appState DI TEMPATNYA (objek task/user yang sama tetap dipakai),
+   supaya tombol & form yang sedang tampil tidak memegang data basi. */
+function reconcileInPlace(target, source) {
+  Object.keys(source).forEach((key) => {
+    if (SYNC_ARRAYS.includes(key) && Array.isArray(target[key]) && Array.isArray(source[key])) {
+      const byId = {};
+      target[key].forEach((it) => {
+        if (it && it.id) byId[it.id] = it;
+      });
+      const merged = source[key].map((it) => (it && byId[it.id] ? replaceContents(byId[it.id], it) : it));
+      target[key].length = 0;
+      merged.forEach((it) => target[key].push(it));
+    } else {
+      target[key] = source[key];
+    }
+  });
+  return target;
 }
 
 function loadSnapshot() {
@@ -506,8 +534,8 @@ async function runSync({ quiet = true } = {}) {
       const before = JSON.stringify(appState);
       const serverState = ensureStateShape(res.state);
       saveSnapshot(entriesOf(serverState));
-      during.forEach((c) => applyChangeLocal(serverState, c));
-      appState = serverState;
+      reconcileInPlace(appState, serverState);
+      during.forEach((c) => applyChangeLocal(appState, c));
       saveLocalState();
       localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
       if (res.user) currentUser = { id: res.user.id, name: res.user.name, role: res.user.role };
@@ -1470,6 +1498,8 @@ function renderRoutinesAndSettings() {
     renderMarketConfigList();
   }
 
+  renderPasswordLog();
+
   if (isKoordinator()) {
     const usersList = document.getElementById('users-password-list');
     usersList.innerHTML = '';
@@ -1496,6 +1526,7 @@ function renderRoutinesAndSettings() {
           return;
         }
         u.passwordHash = await hashPassword(val);
+        addPasswordLog(u.id);
         if (u.id === currentUser.id) {
           // Server masih kenal password lama: pakai yang baru setelah sinkron berhasil
           const sess = getSession();
@@ -1513,6 +1544,109 @@ function renderRoutinesAndSettings() {
       usersList.appendChild(card);
     });
   }
+}
+
+/* ---------- Ganti password sendiri & riwayatnya ---------- */
+function addPasswordLog(targetId) {
+  const at = new Date().toISOString();
+  appState.passwordLog[`${Date.now()}_${targetId}`] = { userId: targetId, by: currentUser.id, at };
+}
+
+function markPendingPassword(hash) {
+  const sess = getSession();
+  if (getSheetsUrl() && sess) {
+    sess.pendingHash = hash; // dipakai setelah server menerima password baru
+    localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+  } else {
+    setSession(currentUser, hash);
+  }
+}
+
+async function changeMyPassword() {
+  const cur = document.getElementById('my-pass-current').value.trim();
+  const next = document.getElementById('my-pass-new').value.trim();
+  const confirmPw = document.getElementById('my-pass-confirm').value.trim();
+  const msg = document.getElementById('my-pass-msg');
+  const say = (text, ok = false) => {
+    msg.textContent = text;
+    msg.className = `form-hint ${ok ? 'hint-ok' : 'hint-error'}`;
+  };
+
+  const me = appState.users.find((u) => u.id === currentUser.id);
+  const sess = getSession();
+  const curHash = await hashPassword(cur);
+  const knownHash = (sess && sess.hash) || (me && me.passwordHash);
+  if (!me || curHash !== knownHash) return say('Password lama tidak cocok. Tekan 👁 untuk cek ejaannya.');
+  if (next.length < 4) return say('Password baru minimal 4 karakter.');
+  if (next !== confirmPw) return say('Ulangi password baru belum sama persis.');
+  if (next === cur) return say('Password baru sama dengan yang lama.');
+
+  me.passwordHash = await hashPassword(next);
+  addPasswordLog(me.id);
+  markPendingPassword(me.passwordHash);
+  saveLocalState();
+  ['my-pass-current', 'my-pass-new', 'my-pass-confirm'].forEach((id) => (document.getElementById(id).value = ''));
+
+  if (getSheetsUrl()) {
+    say('Menyimpan ke Google Sheets...', true);
+    clearTimeout(syncTimer);
+    const ok = await runSync();
+    if (ok) say('✅ Password berhasil diganti. Pakai password baru saat login berikutnya.', true);
+    else say('Tersimpan di perangkat ini. Akan dikirim otomatis saat online, jadi jangan login di perangkat lain dulu.', true);
+  } else {
+    say('✅ Password berhasil diganti di perangkat ini.', true);
+  }
+}
+
+function renderPasswordLog() {
+  const box = document.getElementById('password-log-list');
+  if (!box) return;
+  const nameOf = (id) => (appState.users.find((u) => u.id === id) || { name: id }).name;
+  const items = Object.values(appState.passwordLog || {})
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, 20);
+  if (!items.length) {
+    box.innerHTML = '<div class="empty-state">Belum ada perubahan password.</div>';
+    return;
+  }
+  box.innerHTML = items
+    .map((e) => {
+      const d = new Date(e.at);
+      const when = d.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const what = e.by === e.userId
+        ? `<strong>${escapeHTML(nameOf(e.userId))}</strong> mengganti password sendiri`
+        : `<strong>${escapeHTML(nameOf(e.by))}</strong> mengganti password <strong>${escapeHTML(nameOf(e.userId))}</strong>`;
+      return `<div class="pw-log-item"><span>${what}</span><span class="pw-log-time">${when}</span></div>`;
+    })
+    .join('');
+}
+
+/* Ikon mata 👁 di setiap kolom password (otomatis, termasuk yang dibuat belakangan) */
+function enhancePasswordInputs(root = document) {
+  root.querySelectorAll('input[type="password"]:not([data-pw-ready])').forEach((input) => {
+    input.dataset.pwReady = '1';
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('spellcheck', 'false');
+    const wrap = document.createElement('div');
+    wrap.className = 'pw-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-eye';
+    btn.title = 'Lihat password';
+    btn.setAttribute('aria-label', 'Lihat password');
+    btn.textContent = '👁';
+    btn.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? '🙈' : '👁';
+      btn.title = show ? 'Sembunyikan password' : 'Lihat password';
+      input.focus();
+    });
+    wrap.appendChild(btn);
+  });
 }
 
 function renderAll() {
@@ -1872,7 +2006,7 @@ function escapeHTML(str) {
 async function handleLogin(e) {
   e.preventDefault();
   const idInput = document.getElementById('login-id').value.trim().toLowerCase();
-  const passInput = document.getElementById('login-password').value;
+  const passInput = document.getElementById('login-password').value.trim(); // spasi dari keyboard HP diabaikan
   const errEl = document.getElementById('login-error');
   errEl.classList.add('hidden');
 
@@ -1894,7 +2028,9 @@ async function handleLogin(e) {
   }
 
   if (!matched) {
-    errEl.textContent = 'User ID atau Password salah.';
+    errEl.textContent = result.mode === 'denied'
+      ? 'User ID atau password salah. Tekan 👁 untuk cek ejaannya. Kalau lupa, minta Koordinator mengganti password-mu.'
+      : 'User ID atau password salah. Tekan 👁 untuk cek ejaannya.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -1982,6 +2118,11 @@ async function init() {
   document.addEventListener('click', () => {
     if (needsRender && !isUserBusy()) safeRenderAfterSync();
   });
+
+  // Ikon mata di kolom password
+  enhancePasswordInputs();
+  new MutationObserver(() => enhancePasswordInputs()).observe(document.body, { childList: true, subtree: true });
+  document.getElementById('save-my-pass-btn').addEventListener('click', changeMyPassword);
 
   // Auth & Theme
   document.getElementById('login-form').addEventListener('submit', handleLogin);

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -261,12 +261,26 @@
             </div>
           </div>
 
+          <div class="panel-card" id="my-password-panel">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">🔑 Ganti Password Saya</h3>
+            <p class="section-subtitle" style="margin-bottom: 14px;">
+              Tekan 👁 untuk melihat ketikanmu. Koordinator akan melihat catatan bahwa password-mu diganti (bukan isi password-nya).
+            </p>
+            <div class="form-group"><label class="form-label" for="my-pass-current">Password lama</label><input id="my-pass-current" class="input" type="password" autocomplete="current-password" /></div>
+            <div class="form-group"><label class="form-label" for="my-pass-new">Password baru</label><input id="my-pass-new" class="input" type="password" autocomplete="new-password" placeholder="Minimal 4 karakter" /></div>
+            <div class="form-group"><label class="form-label" for="my-pass-confirm">Ulangi password baru</label><input id="my-pass-confirm" class="input" type="password" autocomplete="new-password" /></div>
+            <div id="my-pass-msg" class="form-hint"></div>
+            <button id="save-my-pass-btn" class="btn btn-primary btn-sm" type="button">Simpan Password Baru</button>
+          </div>
+
           <div class="panel-card" id="users-manager-panel">
             <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 6px;">🔐 Manajemen Password Tim (Khusus Koordinator)</h3>
             <p class="section-subtitle" style="margin-bottom: 14px;">
-              Ubah password untuk Hadi, Kelvin, atau Irgi langsung dari sini.
+              Ubah password anggota tim (misalnya kalau ada yang lupa). Tekan 👁 untuk memastikan ejaannya sebelum menyimpan.
             </p>
             <div id="users-password-list" class="cards-grid"></div>
+            <h4 style="font-size: 0.92rem; font-weight: 700; margin: 18px 0 8px;">🕘 Riwayat Ganti Password</h4>
+            <div id="password-log-list" class="pw-log-list"></div>
           </div>
         </section>
 
@@ -375,7 +389,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

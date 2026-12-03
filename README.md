@@ -69,6 +69,12 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v13
+- Ikon 👁 untuk melihat ketikan password (login, ganti password).
+- Semua anggota bisa ganti password sendiri; Koordinator melihat riwayatnya (bukan isi password).
+- Perbaikan: ganti password oleh Koordinator & centang task setelah sinkron kini selalu tersimpan.
+- Spasi di ujung password saat login diabaikan.
+
 ### v12
 - Sinkron Google Sheets per item (tidak saling menimpa), tarik data otomatis, status sinkron di menu.
 - Login dicek server; password lama otomatis ditolak; data besar dipecah per baris.
