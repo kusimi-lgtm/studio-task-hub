@@ -304,6 +304,15 @@ function migrateMarketData(state) {
   (state.markets || []).forEach((m) => {
     if (m.ownerId === undefined) m.ownerId = admins.length === 1 ? admins[0].id : '';
   });
+  // Task, KPI & rutin lama (per role) → per orang (sama persis dengan server)
+  ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates'].forEach((coll) => {
+    (state[coll] || []).forEach((it) => {
+      if (it && it.assignee === undefined) {
+        const holder = (state.users || []).find((u) => u.role === it.role);
+        it.assignee = it.role === 'studio' || !holder ? '' : holder.id;
+      }
+    });
+  });
 }
 
 function getMarkets() {
@@ -623,30 +632,95 @@ function isKoordinator() {
   return currentUser && currentUser.role === 'koordinator';
 }
 
-function canViewRole(targetRole) {
-  if (!currentUser) return false;
-  if (isKoordinator()) return true;
-  return targetRole !== 'koordinator';
-}
-
-function canEditTask(taskRole) {
-  if (!currentUser) return false;
-  if (isKoordinator()) return true;
-  if (currentUser.role === 'admin') {
-    return taskRole === 'admin' || taskRole === 'ilustrator';
-  }
-  return taskRole === currentUser.role;
-}
-
 function canAccessMarket() {
   return currentUser && (currentUser.role === 'koordinator' || currentUser.role === 'admin');
 }
 
+/* ---------- Per orang: setiap task / KPI / rutin punya "assignee" ---------- */
+const ROLE_ORDER = ['koordinator', 'admin', 'ilustrator'];
+
+function userById(id) {
+  return (appState.users || []).find((u) => u.id === id) || null;
+}
+
+/** Role efektif = role orang yang ditugaskan saat ini */
+function itemRole(item) {
+  const u = item && item.assignee ? userById(item.assignee) : null;
+  return u ? u.role : item ? item.role : '';
+}
+
+function canViewItem(item) {
+  if (!currentUser) return false;
+  if (isKoordinator()) return true;
+  return itemRole(item) !== 'koordinator';
+}
+
+/** Milik sendiri boleh diubah; Admin juga mengatur item Ilustrator; Koordinator semua */
+function canEditItem(item) {
+  if (!currentUser) return false;
+  if (isKoordinator()) return true;
+  if (item.assignee && item.assignee === currentUser.id) return true;
+  return currentUser.role === 'admin' && itemRole(item) === 'ilustrator';
+}
+
+function sortPeople(list) {
+  return list.slice().sort((a, b) =>
+    ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.name.localeCompare(b.name)
+  );
+}
+
+/** Orang yang boleh diberi task oleh user ini */
+function assignableUsers() {
+  const users = appState.users || [];
+  if (isKoordinator()) return sortPeople(users);
+  if (currentUser.role === 'admin') {
+    return sortPeople(users.filter((u) => u.id === currentUser.id || u.role === 'ilustrator'));
+  }
+  return users.filter((u) => u.id === currentUser.id);
+}
+
+function personSelectOptions(selectedId, { studioOption = false } = {}) {
+  const opts = assignableUsers().map(
+    (u) => `<option value="${escapeHTML(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ' (saya)' : ''} · ${roleShortLabel(u.role)}</option>`
+  );
+  if (studioOption) {
+    opts.unshift(`<option value="" ${!selectedId ? 'selected' : ''}>Seluruh studio (bersama)</option>`);
+  }
+  return opts.join('');
+}
+
+/** Siapa saja yang ditampilkan: "Task Saya" = saya; "Semua" = saya dulu, lalu tim */
+function peopleForDisplay(filterKey, items) {
+  const me = userById(currentUser.id) || { id: currentUser.id, name: currentUser.name, role: currentUser.role };
+  if (filterKey === 'mine') return [me];
+  const others = sortPeople((appState.users || []).filter((u) => u.id !== me.id && canViewItem({ assignee: u.id })));
+  const list = [me, ...others];
+  if (isKoordinator() && (items || []).some((t) => !userById(t.assignee))) {
+    list.push({ id: '__none', name: 'Belum ditugaskan', role: 'studio' });
+  }
+  return list;
+}
+
+function belongsTo(item, person) {
+  return person.id === '__none' ? !userById(item.assignee) : item.assignee === person.id;
+}
+
+function personHeader(person) {
+  return `${escapeHTML(person.name)}${person.id === currentUser.id ? ' (saya)' : ''} <span class="role-mini">${roleShortLabel(person.role)}</span>`;
+}
+
+function assigneeFields(item, assigneeId) {
+  const u = userById(assigneeId);
+  item.assignee = u ? u.id : '';
+  item.role = u ? u.role : 'studio';
+  return item;
+}
+
 function roleLabel(role) {
   const map = {
-    koordinator: 'Koordinator (Hadi)',
-    admin: 'Admin (Kelvin)',
-    ilustrator: 'Ilustrator (Irgi)',
+    koordinator: 'Koordinator',
+    admin: 'Admin',
+    ilustrator: 'Ilustrator',
     studio: 'Studio',
   };
   return map[role] || role;
@@ -682,7 +756,7 @@ function generateRoutinesForDate(dateISO, silent = true) {
 
   appState.routineTemplates.forEach((tpl) => {
     if (!tpl.active) return;
-    if (!isKoordinator() && tpl.role === 'koordinator') return;
+    if (!canViewItem(tpl)) return;
 
     const alreadyExists = appState.dailyTasks.some(
       (t) => t.date === dateISO && t.routineId === tpl.id
@@ -693,7 +767,8 @@ function generateRoutinesForDate(dateISO, silent = true) {
         id: `rt_${tpl.id}_${dateISO}`, // ID tetap: HP & laptop tidak membuat task rutin ganda
         title: tpl.title,
         desc: tpl.desc || '',
-        role: tpl.role,
+        role: itemRole(tpl),
+        assignee: tpl.assignee || '',
         date: dateISO,
         done: false,
         isRoutine: true,
@@ -843,17 +918,6 @@ function renderRoleFilterPills(containerId, activeFilter, onSelect) {
   });
 }
 
-function getOrderedRolesForDisplay(filterKey) {
-  if (filterKey === 'mine') {
-    return [currentUser.role];
-  }
-  const base = isKoordinator()
-    ? ['koordinator', 'admin', 'ilustrator']
-    : ['admin', 'ilustrator'];
-
-  return [currentUser.role, ...base.filter((r) => r !== currentUser.role)];
-}
-
 function renderDailyTasks() {
   renderRoleFilterPills('daily-role-filters', dailyRoleFilter, (key) => {
     dailyRoleFilter = key;
@@ -862,7 +926,7 @@ function renderDailyTasks() {
 
   const viewport = document.getElementById('daily-tasks-viewport');
   const visibleToday = appState.dailyTasks.filter(
-    (t) => t.date === selectedDate && canViewRole(t.role)
+    (t) => t.date === selectedDate && canViewItem(t) && (dailyRoleFilter === 'all' || t.assignee === currentUser.id)
   );
   const doneCount = visibleToday.filter((t) => t.done).length;
   const ratioEl = document.getElementById('hero-task-ratio');
@@ -876,7 +940,7 @@ function renderDailyTasks() {
     heroEarn.textContent = formatMoney(getPanoramaTotal(m));
   }
 
-  const rolesToShow = getOrderedRolesForDisplay(dailyRoleFilter);
+  const rolesToShow = peopleForDisplay(dailyRoleFilter, appState.dailyTasks.filter((t) => t.date === selectedDate));
 
   const filterStatus = (t) => {
     if (t.date !== selectedDate) return false;
@@ -896,21 +960,22 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
   viewport.innerHTML = '';
   let totalRendered = 0;
 
-  rolesToShow.forEach((role) => {
-    const tasks = appState.dailyTasks.filter((t) => t.role === role && filterStatus(t));
+  rolesToShow.forEach((person) => {
+    const role = person.role;
+    const tasks = appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t));
     if (tasks.length === 0 && rolesToShow.length > 1) return;
     totalRendered += tasks.length;
 
     const block = document.createElement('div');
     block.className = 'role-group-block';
 
-    const editable = canEditTask(role);
+    const editable = canEditItem({ assignee: person.id, role });
     const doneNum = tasks.filter((t) => t.done).length;
 
     block.innerHTML = `
       <div class="role-group-header">
         <div class="role-group-title">
-          <span class="badge badge-${role}">${roleLabel(role)}</span>
+          <span class="badge badge-${role}">${personHeader(person)}</span>
           <span style="font-size:0.82rem; color: var(--text-secondary); font-weight:600;">
             ${doneNum}/${tasks.length} selesai
           </span>
@@ -929,7 +994,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
     } else {
       tasks.forEach((task) => {
         const card = document.createElement('div');
-        card.className = `task-card role-${task.role} ${task.done ? 'is-done' : ''}`;
+        card.className = `task-card role-${role} ${task.done ? 'is-done' : ''}`;
         card.innerHTML = `
           <div class="task-card-top">
             <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
@@ -999,13 +1064,14 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
   if (rolesToShow.length > 1) {
     const navBar = document.createElement('div');
     navBar.className = 'poker-nav-bar';
-    navBar.innerHTML = `<span class="section-subtitle">👈 Geser kartu untuk pindah antara ${rolesToShow.map(roleShortLabel).join(' & ')} 👉</span>`;
+    navBar.innerHTML = `<span class="section-subtitle">👈 Geser kartu untuk pindah antara ${rolesToShow.map((p) => escapeHTML(p.name)).join(' & ')} 👉</span>`;
     wrapper.appendChild(navBar);
   }
 
-  rolesToShow.forEach((role) => {
-    const tasks = appState.dailyTasks.filter((t) => t.role === role && filterStatus(t));
-    const editable = canEditTask(role);
+  rolesToShow.forEach((person) => {
+    const role = person.role;
+    const tasks = appState.dailyTasks.filter((t) => belongsTo(t, person) && filterStatus(t));
+    const editable = canEditItem({ assignee: person.id, role });
     const doneNum = tasks.filter((t) => t.done).length;
 
     const card = document.createElement('div');
@@ -1013,7 +1079,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
     card.innerHTML = `
       <div class="poker-card-header">
         <div>
-          <div class="poker-role-name">${roleLabel(role)}</div>
+          <div class="poker-role-name">${personHeader(person)}</div>
           <div class="poker-count">${doneNum} dari ${tasks.length} selesai ${!editable ? '• 👁️ Hanya Lihat' : ''}</div>
         </div>
         <span class="poker-suit badge badge-${role}">${roleSuit(role)}</span>
@@ -1062,7 +1128,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
     }
 
     if (editable) {
-      card.querySelector('.poker-add-btn').addEventListener('click', () => openDailyModal(null, role));
+      card.querySelector('.poker-add-btn').addEventListener('click', () => openDailyModal(null, person.id === '__none' ? currentUser.id : person.id));
     }
 
     carousel.appendChild(card);
@@ -1079,24 +1145,25 @@ function renderWeeklyTasks() {
   });
 
   const viewport = document.getElementById('weekly-tasks-viewport');
-  const rolesToShow = getOrderedRolesForDisplay(weeklyRoleFilter);
+  const rolesToShow = peopleForDisplay(weeklyRoleFilter, appState.weeklyTasks);
 
   viewport.innerHTML = '';
   let totalRendered = 0;
 
-  rolesToShow.forEach((role) => {
-    const tasks = appState.weeklyTasks.filter((t) => t.role === role);
+  rolesToShow.forEach((person) => {
+    const role = person.role;
+    const tasks = appState.weeklyTasks.filter((t) => belongsTo(t, person));
     if (tasks.length === 0 && rolesToShow.length > 1) return;
     totalRendered += tasks.length;
 
     const block = document.createElement('div');
     block.className = 'role-group-block';
-    const editable = canEditTask(role);
+    const editable = canEditItem({ assignee: person.id, role });
 
     block.innerHTML = `
       <div class="role-group-header">
         <div class="role-group-title">
-          <span class="badge badge-${role}">${roleLabel(role)}</span>
+          <span class="badge badge-${role}">${personHeader(person)}</span>
         </div>
         ${!editable ? '<span style="font-size:0.76rem; color:var(--text-muted);">👁️ Hanya Lihat</span>' : ''}
       </div>
@@ -1110,7 +1177,7 @@ function renderWeeklyTasks() {
       tasks.forEach((task) => {
         const linkedKpi = appState.kpis.find((k) => k.id === task.kpiId);
         const card = document.createElement('div');
-        card.className = `task-card role-${task.role} ${task.done ? 'is-done' : ''}`;
+        card.className = `task-card role-${role} ${task.done ? 'is-done' : ''}`;
         card.innerHTML = `
           <div class="task-card-top">
             <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
@@ -1150,7 +1217,8 @@ function renderWeeklyTasks() {
               id: uid('dy'),
               title: task.title,
               desc: task.desc || '',
-              role: task.role,
+              role: itemRole(task),
+              assignee: task.assignee || '',
               date: selectedDate,
               done: false,
               isRoutine: false,
@@ -1181,7 +1249,7 @@ function renderWeeklyTasks() {
 
 function renderKPIs() {
   const container = document.getElementById('kpi-cards-container');
-  const kpis = appState.kpis.filter((k) => canViewRole(k.role));
+  const kpis = appState.kpis.filter((k) => canViewItem(k));
 
   if (kpis.length === 0) {
     container.innerHTML = `<div class="empty-state">Belum ada data KPI.</div>`;
@@ -1191,13 +1259,14 @@ function renderKPIs() {
   container.innerHTML = '';
   kpis.forEach((kpi) => {
     const pct = Math.min(100, Math.round((kpi.current / Math.max(1, kpi.target)) * 100));
-    const canEditProgress = isKoordinator() || canEditTask(kpi.role);
+    const canEditProgress = isKoordinator() || (!!kpi.assignee && canEditItem(kpi));
+    const kpiOwner = userById(kpi.assignee);
     const card = document.createElement('div');
     card.className = 'kpi-card';
     card.innerHTML = `
       <div class="kpi-header">
         <div>
-          <span class="badge badge-${kpi.role}" style="margin-bottom: 6px;">${roleShortLabel(kpi.role)}</span>
+          <span class="badge badge-${kpiOwner ? kpiOwner.role : 'studio'}" style="margin-bottom: 6px;">${kpiOwner ? escapeHTML(kpiOwner.name) : 'Seluruh studio'}</span>
           <div class="kpi-title">${escapeHTML(kpi.title)}</div>
         </div>
         ${
@@ -1230,8 +1299,8 @@ function renderKPIs() {
     `;
 
     card.querySelector('.create-task-kpi-btn').addEventListener('click', () => {
-      const targetRole = kpi.role === 'studio' ? currentUser.role : kpi.role;
-      openWeeklyModal(null, targetRole, kpi.id);
+      const target = kpi.assignee && assignableUsers().some((u) => u.id === kpi.assignee) ? kpi.assignee : currentUser.id;
+      openWeeklyModal(null, target, kpi.id);
     });
 
     if (canEditProgress) {
@@ -1382,7 +1451,12 @@ function renderMarketAndNotes() {
   if (getMarkets().length === 0) {
     container.innerHTML = `<div class="empty-state">Belum ada market.${koor ? ' Tambahkan di ⚙️ Pengaturan.' : ' Koordinator bisa menambahkannya.'}</div>`;
   } else if (koor) {
-    getMarkets().forEach(addCard);
+    if (mine.length) {
+      addHeading('✏️ Market tanggung jawabmu');
+      mine.forEach(addCard);
+      if (others.length) addHeading('🗂️ Market tim (bisa kamu ubah sebagai Koordinator)');
+    }
+    others.forEach(addCard);
   } else {
     if (mine.length) {
       addHeading('✏️ Market tanggung jawabmu');
@@ -1465,8 +1539,8 @@ function renderMarketConfigList() {
         </div>
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Penanggung jawab</label>
           <select class="select input cfg-owner">
-            <option value="">Koordinator (tanpa admin khusus)</option>
-            ${(appState.users || []).filter((u) => u.role === 'admin').map((u) => `<option value="${escapeHTML(u.id)}" ${mk.ownerId === u.id ? 'selected' : ''}>${escapeHTML(u.name)} (Admin)</option>`).join('')}
+            <option value="">Belum ditugaskan (dikelola Koordinator)</option>
+            ${sortPeople((appState.users || []).filter((u) => u.role === 'admin' || u.role === 'koordinator')).map((u) => `<option value="${escapeHTML(u.id)}" ${mk.ownerId === u.id ? 'selected' : ''}>${escapeHTML(u.name)}${u.id === currentUser.id ? ' (saya)' : ''} · ${roleShortLabel(u.role)}</option>`).join('')}
           </select>
         </div>
         <div class="form-group" style="grid-column: 1 / -1; margin-bottom:0;"><label class="form-label">Warna Card</label>
@@ -1539,7 +1613,7 @@ function saveMarketConfig() {
 
 function renderRoutinesAndSettings() {
   const container = document.getElementById('routine-cards-container');
-  const routines = appState.routineTemplates.filter((r) => canViewRole(r.role));
+  const routines = appState.routineTemplates.filter((r) => canViewItem(r));
 
   container.innerHTML = '';
   if (routines.length === 0) {
@@ -1547,7 +1621,8 @@ function renderRoutinesAndSettings() {
   } else {
     routines.forEach((rt) => {
       const card = document.createElement('div');
-      card.className = `task-card role-${rt.role}`;
+      const rtOwner = userById(rt.assignee);
+      card.className = `task-card role-${itemRole(rt)}`;
       card.innerHTML = `
         <div>
           <div class="task-title">${escapeHTML(rt.title)}</div>
@@ -1555,7 +1630,7 @@ function renderRoutinesAndSettings() {
         </div>
         <div class="task-card-meta">
           <div class="task-meta-left">
-            <span class="badge badge-${rt.role}">${roleShortLabel(rt.role)}</span>
+            <span class="badge badge-${itemRole(rt)}">${rtOwner ? escapeHTML(rtOwner.name) : 'Belum ditugaskan'}</span>
             <span class="badge badge-routine">${rt.active ? 'Aktif' : 'Nonaktif'}</span>
           </div>
           ${
@@ -1614,8 +1689,12 @@ function renderRoutinesAndSettings() {
             <div class="task-desc">ID: <code>${escapeHTML(u.id)}</code></div>
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
-            <span class="badge badge-${u.role}">${roleShortLabel(u.role)}</span>
-            ${u.id !== currentUser.id ? '<button type="button" class="btn btn-ghost btn-sm del-member-btn" title="Hapus anggota">🗑</button>' : ''}
+            ${u.id === currentUser.id
+              ? `<span class="badge badge-${u.role}">${roleShortLabel(u.role)} (saya)</span>`
+              : `<select class="select input role-select" title="Ubah role">
+                   ${ROLE_ORDER.map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${roleShortLabel(r)}</option>`).join('')}
+                 </select>
+                 <button type="button" class="btn btn-ghost btn-sm del-member-btn" title="Hapus anggota">🗑</button>`}
           </div>
         </div>
         <div style="display:flex; gap:6px; margin-top:6px;">
@@ -1645,6 +1724,24 @@ function renderRoutinesAndSettings() {
         await syncToCloudIfConfigured();
         showToast(`Password ${u.name} berhasil diperbarui`);
       });
+      const roleSel = card.querySelector('.role-select');
+      if (roleSel) {
+        roleSel.addEventListener('change', () => {
+          const newRole = roleSel.value;
+          u.role = newRole;
+          // Label role di task/KPI/rutin miliknya ikut diperbarui
+          ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates'].forEach((c) =>
+            (appState[c] || []).forEach((it) => { if (it.assignee === u.id) it.role = newRole; })
+          );
+          let released = 0;
+          if (newRole === 'ilustrator') {
+            (appState.markets || []).forEach((m) => { if (m.ownerId === u.id) { m.ownerId = ''; released++; } });
+          }
+          syncToCloudIfConfigured();
+          renderAll();
+          showToast(`${u.name} sekarang ${roleShortLabel(newRole)}${released ? ` · ${released} market dilepas` : ''}`);
+        });
+      }
       const delBtn = card.querySelector('.del-member-btn');
       if (delBtn) {
         delBtn.addEventListener('click', () => {
@@ -1921,30 +2018,8 @@ function closeEntityModal() {
   editingContext = null;
 }
 
-function roleSelectOptions(selectedRole) {
-  let roles = [];
-  if (isKoordinator()) {
-    roles = [
-      { val: 'admin', label: 'Admin (Kelvin)' },
-      { val: 'ilustrator', label: 'Ilustrator (Irgi)' },
-      { val: 'koordinator', label: 'Koordinator (Hadi)' },
-    ];
-  } else if (currentUser.role === 'admin') {
-    roles = [
-      { val: 'admin', label: 'Admin (Kelvin)' },
-      { val: 'ilustrator', label: 'Ilustrator (Irgi)' },
-    ];
-  } else {
-    roles = [{ val: currentUser.role, label: roleLabel(currentUser.role) }];
-  }
-
-  return roles
-    .map((r) => `<option value="${r.val}" ${r.val === selectedRole ? 'selected' : ''}>${r.label}</option>`)
-    .join('');
-}
-
-function openDailyModal(existing = null, forcedRole = null) {
-  const defaultRole = existing ? existing.role : forcedRole || currentUser.role;
+function openDailyModal(existing = null, forcedAssignee = null) {
+  const defaultAssignee = existing ? existing.assignee : forcedAssignee || currentUser.id;
   const html = `
     <div class="form-group">
       <label class="form-label">Judul Task Harian</label>
@@ -1955,8 +2030,8 @@ function openDailyModal(existing = null, forcedRole = null) {
       <textarea name="desc" class="textarea" placeholder="Detail singkat atau link referensi...">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
     </div>
     <div class="form-group">
-      <label class="form-label">Untuk Role</label>
-      <select name="role" class="select">${roleSelectOptions(defaultRole)}</select>
+      <label class="form-label">Untuk Siapa</label>
+      <select name="assignee" class="select">${personSelectOptions(defaultAssignee)}</select>
     </div>
     <div class="form-group">
       <label class="form-label">Tanggal</label>
@@ -1968,18 +2043,17 @@ function openDailyModal(existing = null, forcedRole = null) {
     if (existing) {
       existing.title = fd.get('title').trim();
       existing.desc = fd.get('desc').trim();
-      existing.role = fd.get('role');
+      assigneeFields(existing, fd.get('assignee'));
       existing.date = fd.get('date');
     } else {
-      appState.dailyTasks.push({
+      appState.dailyTasks.push(assigneeFields({
         id: uid('dy'),
         title: fd.get('title').trim(),
         desc: fd.get('desc').trim(),
-        role: fd.get('role'),
         date: fd.get('date'),
         done: false,
         isRoutine: false,
-      });
+      }, fd.get('assignee')));
     }
     syncToCloudIfConfigured();
     renderDailyTasks();
@@ -1987,11 +2061,11 @@ function openDailyModal(existing = null, forcedRole = null) {
   });
 }
 
-function openWeeklyModal(existing = null, forcedRole = null, forcedKpiId = '') {
-  const defaultRole = existing ? existing.role : forcedRole || currentUser.role;
+function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '') {
+  const defaultAssignee = existing ? existing.assignee : forcedAssignee || currentUser.id;
   const selectedKpiId = existing ? existing.kpiId : forcedKpiId;
   const kpiOpts = appState.kpis
-    .filter((k) => canViewRole(k.role))
+    .filter((k) => canViewItem(k))
     .map((k) => `<option value="${k.id}" ${selectedKpiId === k.id ? 'selected' : ''}>${escapeHTML(k.title)}</option>`)
     .join('');
 
@@ -2005,8 +2079,8 @@ function openWeeklyModal(existing = null, forcedRole = null, forcedKpiId = '') {
       <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
     </div>
     <div class="form-group">
-      <label class="form-label">Untuk Role</label>
-      <select name="role" class="select">${roleSelectOptions(defaultRole)}</select>
+      <label class="form-label">Untuk Siapa</label>
+      <select name="assignee" class="select">${personSelectOptions(defaultAssignee)}</select>
     </div>
     <div class="form-group">
       <label class="form-label">Terkait KPI</label>
@@ -2021,18 +2095,17 @@ function openWeeklyModal(existing = null, forcedRole = null, forcedKpiId = '') {
     if (existing) {
       existing.title = fd.get('title').trim();
       existing.desc = fd.get('desc').trim();
-      existing.role = fd.get('role');
+      assigneeFields(existing, fd.get('assignee'));
       existing.kpiId = fd.get('kpiId');
     } else {
-      appState.weeklyTasks.push({
+      appState.weeklyTasks.push(assigneeFields({
         id: uid('wk'),
         title: fd.get('title').trim(),
         desc: fd.get('desc').trim(),
-        role: fd.get('role'),
         kpiId: fd.get('kpiId'),
         weekLabel: 'Minggu Ini',
         done: false,
-      });
+      }, fd.get('assignee')));
     }
     syncToCloudIfConfigured();
     renderWeeklyTasks();
@@ -2047,13 +2120,8 @@ function openKPIModal(existing = null) {
       <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" />
     </div>
     <div class="form-group">
-      <label class="form-label">Kategori Role</label>
-      <select name="role" class="select">
-        <option value="studio" ${existing?.role === 'studio' ? 'selected' : ''}>Studio</option>
-        <option value="admin" ${existing?.role === 'admin' ? 'selected' : ''}>Admin (Kelvin)</option>
-        <option value="ilustrator" ${existing?.role === 'ilustrator' ? 'selected' : ''}>Ilustrator (Irgi)</option>
-        <option value="koordinator" ${existing?.role === 'koordinator' ? 'selected' : ''}>Koordinator (Hadi)</option>
-      </select>
+      <label class="form-label">KPI Untuk</label>
+      <select name="assignee" class="select">${personSelectOptions(existing ? existing.assignee : '', { studioOption: true })}</select>
     </div>
     <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
       <div class="form-group">
@@ -2074,20 +2142,19 @@ function openKPIModal(existing = null) {
   openEntityModal(existing ? 'Edit KPI Bulanan' : 'Tambah KPI Bulanan', html, (fd) => {
     if (existing) {
       existing.title = fd.get('title').trim();
-      existing.role = fd.get('role');
+      assigneeFields(existing, fd.get('assignee'));
       existing.current = Number(fd.get('current'));
       existing.target = Math.max(1, Number(fd.get('target')));
       existing.unit = fd.get('unit').trim();
     } else {
-      appState.kpis.push({
+      appState.kpis.push(assigneeFields({
         id: uid('kpi'),
         title: fd.get('title').trim(),
-        role: fd.get('role'),
         current: Number(fd.get('current')),
         target: Math.max(1, Number(fd.get('target'))),
         unit: fd.get('unit').trim(),
         month: getTodayISO().slice(0, 7),
-      });
+      }, fd.get('assignee')));
     }
     syncToCloudIfConfigured();
     renderKPIs();
@@ -2107,21 +2174,17 @@ function openRoutineModal() {
     </div>
     <div class="form-group">
       <label class="form-label">Otomatis Muncul Untuk</label>
-      <select name="role" class="select">
-        <option value="admin">Admin (Kelvin)</option>
-        <option value="koordinator">Koordinator (Hadi)</option>
-      </select>
+      <select name="assignee" class="select">${personSelectOptions(currentUser.id)}</select>
     </div>
   `;
 
   openEntityModal('Tambah Template Task Rutin', html, (fd) => {
-    appState.routineTemplates.push({
+    appState.routineTemplates.push(assigneeFields({
       id: uid('rt'),
       title: fd.get('title').trim(),
       desc: fd.get('desc').trim(),
-      role: fd.get('role'),
       active: true,
-    });
+    }, fd.get('assignee')));
     generateRoutinesForDate(selectedDate, true);
     syncToCloudIfConfigured();
     renderRoutinesAndSettings();
@@ -2141,7 +2204,7 @@ function getTemplateForCurrentRole() {
 
 function buildDiscordReportText() {
   const tasks = appState.dailyTasks.filter(
-    (t) => t.date === selectedDate && t.role === currentUser.role
+    (t) => t.date === selectedDate && t.assignee === currentUser.id
   );
 
   const todoNumbered = tasks.length
@@ -2153,7 +2216,8 @@ function buildDiscordReportText() {
   const panoramaTotal = getPanoramaTotal(data);
   const blocks = {};
   // Koordinator melaporkan semua market; Admin hanya market tanggung jawabnya
-  const reportMarkets = isKoordinator() ? getMarkets() : getOrderedMarkets().mine;
+  const myMarkets = getOrderedMarkets().mine;
+  const reportMarkets = myMarkets.length || !isKoordinator() ? myMarkets : getMarkets();
   reportMarkets.forEach((mk) => { blocks[mk.id] = buildMarketBlock(mk, data[mk.id], monthName); });
   const allBlocks = Object.values(blocks).join('\n\n');
 

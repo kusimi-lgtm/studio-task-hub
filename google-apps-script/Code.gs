@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v14)
+ * Studio Task Hub — Google Apps Script Backend (v15)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -111,6 +111,16 @@ function migrateState(state) {
     changed = true;
   });
   state.marketByDate = mbd;
+  // Task, KPI & rutin lama (per role) → per orang
+  ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates'].forEach((coll) => {
+    (state[coll] || []).forEach((it) => {
+      if (it && it.assignee === undefined) {
+        const holder = (state.users || []).find((u) => u.role === it.role);
+        it.assignee = it.role === 'studio' || !holder ? '' : holder.id;
+        changed = true;
+      }
+    });
+  });
   const admins = (state.users || []).filter((u) => u.role === 'admin');
   (state.markets || []).forEach((m) => {
     if (m.ownerId === undefined) {
@@ -166,6 +176,16 @@ function userRole(state, userId) {
   return u ? u.role : null;
 }
 
+/** Role efektif item = role orang yang ditugaskan (bukan label role lama) */
+function effRole(state, item) {
+  if (!item) return null;
+  if (item.assignee) {
+    const r = userRole(state, item.assignee);
+    if (r) return r;
+  }
+  return item.role || null;
+}
+
 /** Siapa boleh mengubah item ini? */
 function canWrite(state, user, change) {
   if (user.role === 'koordinator') return true;
@@ -174,16 +194,17 @@ function canWrite(state, user, change) {
   const key = parts.key;
   const before = getEntry(state, coll, key);
   const after = change.del ? null : change.v;
-  const roles = [before && before.role, after && after.role].filter(Boolean);
-
-  const roleAllowed = (r) =>
-    user.role === 'admin' ? r === 'admin' || r === 'ilustrator' : r === user.role;
+  // Item milik sendiri boleh diubah; Admin juga boleh mengatur item Ilustrator
+  const itemAllowed = (it) =>
+    it.assignee === user.id || (user.role === 'admin' && effRole(state, it) === 'ilustrator');
 
   switch (coll) {
     case 'dailyTasks':
     case 'weeklyTasks':
-    case 'kpis':
-      return roles.length > 0 && roles.every(roleAllowed);
+    case 'kpis': {
+      const items = [before, after].filter(Boolean);
+      return items.length > 0 && items.every(itemAllowed);
+    }
     case 'routineTemplates':
       return false;
     case 'users':
@@ -223,7 +244,7 @@ function canWrite(state, user, change) {
 function filterStateForUser(state, user) {
   if (!state) return null;
   if (user.role === 'koordinator') return state;
-  const notKoor = (x) => x && x.role !== 'koordinator';
+  const notKoor = (x) => x && effRole(state, x) !== 'koordinator';
   const notes = {};
   Object.keys(state.notesByDate || {}).forEach((k) => {
     if (userRole(state, k.split('|')[1]) !== 'koordinator') notes[k] = state.notesByDate[k];
@@ -344,5 +365,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply({ ok: true, app: 'Studio Task Hub', version: 14 });
+  return reply({ ok: true, app: 'Studio Task Hub', version: 15 });
 }

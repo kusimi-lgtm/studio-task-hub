@@ -69,6 +69,13 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v15
+- Task harian, task mingguan, KPI, dan task rutin ditugaskan **per orang** (bukan per role). Data lama otomatis dipindah ke pemegang role-nya.
+- "Task Saya" = task milikmu. "Semua Tim" dikelompokkan per orang (kamu paling atas).
+- Izin: semua orang mengubah task miliknya; Admin juga mengatur task Ilustrator; Koordinator semuanya. Task Koordinator tetap privat.
+- Koordinator bisa mengubah role anggota dan menugaskan market ke siapa pun yang Admin/Koordinator, termasuk dirinya sendiri.
+- Laporan Discord berisi task & market milikmu sendiri.
+
 ### v14
 - Market punya penanggung jawab (Admin). Admin hanya bisa mengisi market miliknya (tampil paling atas); market lain hanya dilihat. Laporan Discord Admin berisi market miliknya.
 - Tambah/ubah market, koneksi Google Sheets, dan kelola anggota khusus Koordinator. Koordinator bisa menambah & menghapus anggota.
