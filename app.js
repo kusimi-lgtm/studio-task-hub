@@ -67,7 +67,7 @@ Catatan:
 
 Challenge:
 {{challenge}}`,
-  market: `{{salam}} semua. Berikut laporan market {{nama}} untuk hari {{tanggal}}
+  market: `{{salam}} semua ✨ Aku izin update laporan market Panorama Studio untuk hari {{tanggal}}
 
 {{market_blocks}}
 
@@ -2640,36 +2640,21 @@ function buildDiscordReportText() {
   return buildTaskReport();
 }
 
+/* Format blok market: semua market memakai tanda yang sama
+   (CHAT & EARN pakai "•", detail ORDER pakai kutipan ">") */
 function buildMarketBlock(mk, v, monthName) {
+  const head = `*${mk.name}* ${mk.url || ''}`.trim();
+  const order =
+    mk.type === 'komisi'
+      ? [['New Request', v.newRequest], ['New Order', v.newOrder], ['On Progress', v.onProgress], ['Delivered', v.delivered], ['Completed', v.completed]]
+      : [['New Order', v.newOrder], ['On Progress', v.onProgress], ['Delivered', v.delivered], ['Completed', v.completed], ['Cancelled', v.cancelled]];
+  const parts = [head];
   if (mk.type === 'komisi') {
-    return `*${mk.name}* ${mk.url || ''}
-
-📩 CHAT:
-• New chat: ${v.newChat}
-• On going chat: ${v.ongoingChat}
-
-📥 ORDER:
-• New Request: ${v.newRequest}
-• New Order: ${v.newOrder}
-• On Progress: ${v.onProgress}
-• Delivered: ${v.delivered}
-• Completed: ${v.completed}
-
-💵 EARN :
-• Today: $${v.earnToday}
-• ${monthName} : $${v.earnMonth}`;
+    parts.push('', '📩 CHAT:', `• New chat: ${v.newChat}`, `• On going chat: ${v.ongoingChat}`, '');
   }
-  return `*${mk.name}* ${mk.url || ''}
-📥 ORDER:
-> New Order: ${v.newOrder}
-> On Progress: ${v.onProgress}
-> Delivered: ${v.delivered}
-> Completed: ${v.completed}
-> Cancelled: ${v.cancelled}
-
-💵 EARN :
-> Today: $${v.earnToday}
-> ${monthName}: $${v.earnMonth}`;
+  parts.push('📥 ORDER:', ...order.map(([label, val]) => `> ${label}: ${val}`));
+  parts.push('', '💵 EARN :', `• Today: $${v.earnToday}`, `• ${monthName}: $${v.earnMonth}`);
+  return parts.join('\n');
 }
 
 async function copyText(text) {
@@ -2798,9 +2783,23 @@ function teamChannels() {
   return c && typeof c === 'object' ? c : {};
 }
 
-function mentorChannel() {
+/** Nomor WhatsApp mentor (boleh kosong → pilih grup/kontak di WhatsApp) */
+function mentorWa() {
   const c = appState.discordTemplates && appState.discordTemplates[`channels:${currentUser.id}`];
-  return isKoordinator() && c && c.mentor ? c.mentor : '';
+  return isKoordinator() && c && c.mentorWa ? c.mentorWa : '';
+}
+
+function normalizeWa(num) {
+  let d = String(num || '').replace(/[^\d]/g, '');
+  if (d.startsWith('0')) d = '62' + d.slice(1);
+  return d;
+}
+
+/** Buka WhatsApp dengan teks laporan sudah terisi */
+function whatsappUrl(text) {
+  const phone = mentorWa();
+  const t = encodeURIComponent(text);
+  return phone ? `https://wa.me/${phone}?text=${t}` : `https://api.whatsapp.com/send?text=${t}`;
 }
 
 /** Link channel untuk jenis laporan: task/timeline → studio, market → market, order → order/market, mentor */
@@ -2809,7 +2808,6 @@ function channelFor(kind) {
   if (kind === 'task' || kind === 'timeline') return c.studio || '';
   if (kind === 'market') return c.market || '';
   if (kind === 'order') return c.order || c.market || '';
-  if (kind === 'mentor') return mentorChannel();
   return '';
 }
 
@@ -2819,6 +2817,10 @@ function isDiscordLink(url) {
 
 function openDiscordChannel(url) {
   if (!url) return;
+  if (/^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(url)) {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
   let target = url;
   // Mode aplikasi desktop: https://discord.com/channels/... → discord://-/channels/...
   if (localStorage.getItem(DISCORD_APP_KEY) === 'on') {
@@ -2830,11 +2832,12 @@ function openDiscordChannel(url) {
 
 /** Copy teks; kalau channel diatur, Discord langsung dibuka di channel tersebut */
 async function copyReport(text, label, kind = null) {
-  const url = kind ? channelFor(kind) : '';
+  const url = kind === 'mentor' ? whatsappUrl(text) : kind ? channelFor(kind) : '';
   const copying = copyText(text); // mulai copy selagi halaman masih aktif
   if (url) openDiscordChannel(url); // dibuka dalam klik yang sama supaya tidak diblokir browser
   const ok = await copying;
   if (!ok) showToast('Gagal copy otomatis — salin manual dari preview');
+  else if (kind === 'mentor') showToast('WhatsApp dibuka dengan laporan sudah terisi — pilih grup mentor lalu kirim');
   else showToast(url ? `${label} di-copy 📋 — tinggal tempel di Discord` : `${label} berhasil di-copy! 📋`);
   return ok;
 }
@@ -2849,7 +2852,7 @@ function updateCopyLabels() {
   set('copy-market-btn', 'market', '📋 Copy Laporan Market', '📋 Copy & Buka Channel Market');
   set('copy-order-btn', 'order', '📋 Copy Pengumuman Order', '📋 Copy & Buka Discord');
   const mentorBtn = document.getElementById('copy-mentor-btn');
-  if (mentorBtn) mentorBtn.classList.toggle('hidden', !isKoordinator() || !mentorChannel());
+  if (mentorBtn) mentorBtn.classList.toggle('hidden', !isKoordinator());
 }
 
 function renderChannelSettings() {
@@ -2862,7 +2865,7 @@ function renderChannelSettings() {
     document.getElementById('ch-studio').value = c.studio || '';
     document.getElementById('ch-market').value = c.market || '';
     document.getElementById('ch-order').value = c.order || '';
-    document.getElementById('ch-mentor').value = mentorChannel();
+    document.getElementById('ch-mentor-wa').value = mentorWa();
   } else {
     const rows = [
       ['Update studio', c.studio],
@@ -2877,7 +2880,7 @@ function saveChannels() {
   const msg = document.getElementById('channel-msg');
   const vals = {};
   let bad = '';
-  ['studio', 'market', 'order', 'mentor'].forEach((k) => {
+  ['studio', 'market', 'order'].forEach((k) => {
     const v = document.getElementById(`ch-${k}`).value.trim();
     if (v && !isDiscordLink(v)) bad = bad || k;
     vals[k] = v;
@@ -2888,7 +2891,14 @@ function saveChannels() {
     return;
   }
   appState.discordTemplates['channels:team'] = { studio: vals.studio, market: vals.market, order: vals.order };
-  appState.discordTemplates[`channels:${currentUser.id}`] = { mentor: vals.mentor };
+  const wa = normalizeWa(document.getElementById('ch-mentor-wa').value);
+  if (wa && (wa.length < 9 || wa.length > 15)) {
+    msg.textContent = 'Nomor WhatsApp mentor sepertinya belum lengkap.';
+    msg.className = 'form-hint hint-error';
+    return;
+  }
+  document.getElementById('ch-mentor-wa').value = wa;
+  appState.discordTemplates[`channels:${currentUser.id}`] = { mentorWa: wa };
   syncToCloudIfConfigured();
   msg.textContent = '✅ Channel disimpan & berlaku untuk seluruh tim.';
   msg.className = 'form-hint hint-ok';

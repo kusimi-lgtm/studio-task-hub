@@ -69,6 +69,11 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v20
+- Laporan untuk mentor dikirim lewat **WhatsApp**: tombol "📲 Kirim ke WhatsApp Mentor" membuka WhatsApp dengan laporan sudah terisi (pilih grup), atau langsung ke nomor mentor jika diisi di Pengaturan.
+- Format laporan market diseragamkan untuk semua market: CHAT & EARN memakai "•", detail ORDER memakai ">".
+- Pembuka bawaan laporan market: "Selamat malam semua ✨ Aku izin update laporan market Panorama Studio untuk hari …".
+
 ### v19
 - **Copy & Buka Discord**: setelah laporan di-copy, Discord langsung terbuka di channel tujuannya (tinggal tempel & kirim, dari akun sendiri).
 - Koordinator mengatur link channel di ⚙️ Pengaturan → 🔗 Channel Discord: update studio (task & timeline), laporan market, order masuk, dan grup mentor (privat).

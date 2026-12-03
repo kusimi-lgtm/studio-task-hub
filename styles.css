@@ -1595,3 +1595,6 @@ button, input, select, textarea {
 
 /* v18 — hapus dari jendela edit */
 .btn-delete-entity { margin-right: auto; color: var(--danger); }
+
+/* v20 — WhatsApp mentor */
+.btn-wa { background: #25d366 !important; color: #08391c !important; border-color: transparent !important; font-weight: 700; }
