@@ -69,6 +69,13 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v16
+- Laporan Discord dipisah: **📝 Laporan Task** (semua anggota) dan **📊 Laporan Market** (Admin & Koordinator), masing-masing bisa di-copy.
+- **📣 Order Masuk**: pilih market, layanan, dan nominal → pengumuman siap copy. Pilihan layanan bisa diatur sendiri.
+- Salam bisa dipilih: pagi (Koordinator), siang & sore (semua), malam (Koordinator & Admin).
+- Catatan & Challenge untuk semua anggota.
+- Template laporan **per orang** (masing-masing bisa mengubah miliknya sendiri). Template Koordinator tetap privat.
+
 ### v15
 - Task harian, task mingguan, KPI, dan task rutin ditugaskan **per orang** (bukan per role). Data lama otomatis dipindah ke pemegang role-nya.
 - "Task Saya" = task milikmu. "Semua Tim" dikelompokkan per orang (kamu paling atas).

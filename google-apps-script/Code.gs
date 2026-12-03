@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v15)
+ * Studio Task Hub — Google Apps Script Backend (v16)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -234,7 +234,8 @@ function canWrite(state, user, change) {
     case 'notesByDate':
       return key.split('|')[1] === user.id;
     case 'discordTemplates':
-      return key === user.role;
+      // Template & pilihan layanan per orang: "<jenis>:<userId>"
+      return key.indexOf(':') >= 0 && key.split(':')[1] === user.id;
     default:
       return false;
   }
@@ -250,8 +251,10 @@ function filterStateForUser(state, user) {
     if (userRole(state, k.split('|')[1]) !== 'koordinator') notes[k] = state.notesByDate[k];
   });
   const templates = {};
-  Object.keys(state.discordTemplates || {}).forEach((r) => {
-    if (r !== 'koordinator') templates[r] = state.discordTemplates[r];
+  Object.keys(state.discordTemplates || {}).forEach((k) => {
+    const owner = k.indexOf(':') >= 0 ? k.split(':')[1] : null;
+    const isKoor = owner ? userRole(state, owner) === 'koordinator' : k === 'koordinator';
+    if (!isKoor) templates[k] = state.discordTemplates[k];
   });
   const copy = JSON.parse(JSON.stringify(state));
   copy.kpis = (state.kpis || []).filter(notKoor);
@@ -365,5 +368,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply({ ok: true, app: 'Studio Task Hub', version: 15 });
+  return reply({ ok: true, app: 'Studio Task Hub', version: 16 });
 }

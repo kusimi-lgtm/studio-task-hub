@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -131,7 +131,7 @@
             </div>
             <div class="hero-peach-actions" id="hero-peach-actions">
               <button id="open-market-quick-btn" class="btn-peach-dark" type="button">📊 Laporan Market</button>
-              <button id="open-discord-hero-btn" class="btn-peach-dark" type="button">📋 Copy Discord</button>
+              <button id="open-discord-hero-btn" class="btn-peach-dark" type="button">📋 Laporan &amp; Copy</button>
             </div>
           </div>
 
@@ -244,6 +244,7 @@
             <p class="section-subtitle" id="market-config-hint" style="margin-top:10px;">Nama, link, warna, dan penanggung jawab market bisa diatur di menu nama kanan atas → ⚙️ Pengaturan.</p>
             <div style="display:flex; justify-content:space-between; gap:8px; margin-top:14px;">
               <button id="back-to-tasks-btn-bottom" class="btn btn-secondary btn-sm" type="button">← Kembali ke Task</button>
+              <button id="market-report-btn" class="btn btn-secondary btn-sm" type="button">📋 Copy Laporan Market</button>
               <button id="save-market-btn-bottom" class="btn btn-primary btn-sm" type="button">💾 Simpan Market</button>
             </div>
           </div>
@@ -394,46 +395,86 @@
        MODAL: DISCORD REPORT GENERATOR & TEMPLATE EDITOR
        ==================================================================== -->
   <div id="discord-modal" class="modal-backdrop hidden">
-    <div class="modal-box" style="max-width: 620px;">
+    <div class="modal-box" style="max-width: 640px;">
       <div class="modal-header">
         <h3 class="modal-title">📋 Laporan Discord</h3>
         <button id="close-discord-modal" class="btn btn-ghost btn-sm" type="button">✕</button>
       </div>
 
-      <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center;">
-        <button id="discord-tab-preview" class="filter-pill active" type="button">📝 Isi & Copy</button>
-        <button id="discord-tab-template" class="filter-pill" type="button">✏️ Edit Template</button>
+      <div class="report-tabs">
+        <button class="filter-pill active" data-report-tab="task" type="button">📝 Laporan Task</button>
+        <button class="filter-pill market-only" data-report-tab="market" type="button">📊 Laporan Market</button>
+        <button class="filter-pill market-only" data-report-tab="order" type="button">📣 Order Masuk</button>
+        <button class="filter-pill" data-report-tab="template" type="button">✏️ Template</button>
       </div>
 
-      <!-- Isi & Copy Pane -->
-      <div id="discord-preview-pane">
+      <div id="greeting-row" class="greeting-row">
+        <span class="form-label" style="margin:0;">Salam:</span>
+        <div id="greeting-pills" class="filter-pills"></div>
+      </div>
+
+      <!-- Laporan Task -->
+      <div class="report-pane" data-pane="task">
         <div class="form-group">
           <label class="form-label" for="daily-notes-input">📝 Catatan Hari Ini</label>
           <textarea id="daily-notes-input" class="textarea" style="min-height: 90px;" placeholder="Tulis catatan, satu poin per baris..."></textarea>
         </div>
-        <div class="form-group" id="challenge-group">
+        <div class="form-group">
           <label class="form-label" for="daily-challenge-input">🔥 Challenge / Pembelajaran</label>
           <textarea id="daily-challenge-input" class="textarea" style="min-height: 70px;" placeholder="Tulis kendala atau pembelajaran hari ini..."></textarea>
         </div>
         <details class="discord-preview-details">
           <summary>👀 Lihat preview laporan</summary>
-          <pre id="discord-preview-text" class="discord-preview"></pre>
+          <pre id="preview-task" class="discord-preview"></pre>
         </details>
         <div class="discord-actions">
           <button id="save-notes-btn" class="btn btn-secondary" type="button">💾 Simpan Saja</button>
-          <button id="copy-discord-btn" class="btn btn-primary" type="button">📋 Simpan & Copy</button>
+          <button id="copy-task-btn" class="btn btn-primary" type="button">📋 Simpan & Copy</button>
         </div>
       </div>
 
-      <!-- Edit Template Pane -->
-      <div id="discord-template-pane" class="hidden">
+      <!-- Laporan Market -->
+      <div class="report-pane hidden" data-pane="market">
+        <p class="section-subtitle" style="margin-bottom:10px;">Berisi market yang kamu pegang. Pastikan angkanya sudah diisi & disimpan di halaman Laporan Market.</p>
+        <pre id="preview-market" class="discord-preview"></pre>
+        <div class="discord-actions" style="margin-top:12px;">
+          <button id="goto-market-btn" class="btn btn-secondary" type="button">📊 Isi Angka Market</button>
+          <button id="copy-market-btn" class="btn btn-primary" type="button">📋 Copy Laporan Market</button>
+        </div>
+      </div>
+
+      <!-- Order Masuk -->
+      <div class="report-pane hidden" data-pane="order">
+        <div class="order-grid">
+          <div class="form-group"><label class="form-label" for="order-market">Market</label><select id="order-market" class="select input"></select></div>
+          <div class="form-group"><label class="form-label" for="order-service">Layanan</label><select id="order-service" class="select input"></select></div>
+          <div class="form-group"><label class="form-label" for="order-nominal">Nominal ($)</label><input id="order-nominal" class="input" type="number" min="0" step="0.01" placeholder="166" /></div>
+        </div>
+        <details class="order-services-edit">
+          <summary>⚙️ Kelola pilihan layanan</summary>
+          <textarea id="order-services-input" class="textarea" style="min-height:110px; margin-top:8px;" placeholder="Satu layanan per baris"></textarea>
+          <button id="save-services-btn" class="btn btn-secondary btn-sm" type="button" style="margin-top:6px;">Simpan Pilihan</button>
+        </details>
+        <pre id="preview-order" class="discord-preview" style="margin-top:10px;"></pre>
+        <div class="discord-actions" style="margin-top:12px; grid-template-columns: 1fr;">
+          <button id="copy-order-btn" class="btn btn-primary" type="button">📋 Copy Pengumuman Order</button>
+        </div>
+      </div>
+
+      <!-- Template -->
+      <div class="report-pane hidden" data-pane="template">
         <div class="form-group">
-          <label class="form-label" for="discord-template-input">Format Template Laporan (Khusus Role Kamu)</label>
+          <label class="form-label" for="template-kind">Template yang diubah (milikmu sendiri)</label>
+          <select id="template-kind" class="select input">
+            <option value="task">📝 Laporan Task</option>
+            <option value="market" class="market-only">📊 Laporan Market</option>
+            <option value="order" class="market-only">📣 Order Masuk</option>
+          </select>
+        </div>
+        <div class="form-group">
           <textarea id="discord-template-input" class="textarea" style="min-height: 220px; font-family: var(--font-mono); font-size: 0.8rem;"></textarea>
         </div>
-        <p class="section-subtitle" style="margin-bottom: 12px;">
-          Variabel: <code>{{tanggal}}</code>, <code>{{bulan}}</code>, <code>{{nama}}</code>, <code>{{role}}</code>, <code>{{todo_numbered}}</code>, <code>{{market_blocks}}</code> (semua market), <code>{{panorama_total}}</code>, <code>{{catatan}}</code>, <code>{{challenge}}</code>
-        </p>
+        <p class="section-subtitle" id="template-vars" style="margin-bottom: 12px;"></p>
         <div style="display: flex; justify-content: space-between; gap: 8px;">
           <button id="reset-discord-template-btn" class="btn btn-secondary btn-sm" type="button">Reset Default</button>
           <button id="save-discord-template-btn" class="btn btn-primary btn-sm" type="button">Simpan Template</button>
@@ -444,7 +485,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="config.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

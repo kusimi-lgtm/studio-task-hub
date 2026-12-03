@@ -10,7 +10,8 @@ const VIEW_STYLE_KEY = 'studio_task_hub_view_style_v1';
 const SYNC_SNAPSHOT_KEY = 'studio_task_hub_sync_snapshot_v2';
 const LAST_SYNC_KEY = 'studio_task_hub_last_sync_v2';
 
-const DEFAULT_TEMPLATES_BY_ROLE = {
+/* Template lama per role (dipakai hanya untuk memindahkan template yang sudah diubah) */
+const LEGACY_ROLE_TEMPLATES = {
   koordinator: `Selamat malam semua. Aku izin untuk mengirimkan timeline {{nama}} untuk hari {{tanggal}}
 
 *To-do list:*
@@ -47,6 +48,51 @@ Catatan:
 
 Catatan:
 {{catatan}}`,
+};
+
+/* Template laporan per orang (v16) */
+const DEFAULT_REPORT_TEMPLATES = {
+  task: `{{salam}} semua. Izin mengirimkan update {{nama}} untuk hari {{tanggal}}
+
+*To-do list:*
+{{todo_numbered}}
+
+Catatan:
+{{catatan}}
+
+Challenge:
+{{challenge}}`,
+  market: `{{salam}} semua. Berikut laporan market {{nama}} untuk hari {{tanggal}}
+
+{{market_blocks}}
+
+💰Panorama earn total:
+ *{{bulan}}: \${{panorama_total}}*`,
+  order: `{{salam}} semuanya, izin update untuk {{market}} Panorama Studio, Puji Tuhan mendapatkan {{layanan}} dengan nominal \${{nominal}}
+
+Terimakasih, semoga kita semua selalu diberikan kemudahan dalam segala hal 🙏`,
+};
+
+const DEFAULT_ORDER_SERVICES = [
+  'order baru',
+  'perilisan milestone 1',
+  'perilisan milestone 2',
+  'perilisan milestone 3',
+  'pelunasan (full payment)',
+];
+
+const TEMPLATE_VARS = {
+  task: ['salam', 'nama', 'tanggal', 'bulan', 'role', 'todo_numbered', 'catatan', 'challenge'],
+  market: ['salam', 'nama', 'tanggal', 'bulan', 'market_blocks', 'panorama_total'],
+  order: ['salam', 'nama', 'market', 'layanan', 'nominal', 'tanggal'],
+};
+
+/* Salam yang boleh dipakai: pagi khusus Koordinator, malam Koordinator & Admin, Ilustrator siang & sore */
+const GREETINGS = ['pagi', 'siang', 'sore', 'malam'];
+const GREETINGS_BY_ROLE = {
+  koordinator: ['pagi', 'siang', 'sore', 'malam'],
+  admin: ['siang', 'sore', 'malam'],
+  ilustrator: ['siang', 'sore'],
 };
 
 /* Jenis isian market: "komisi" (seperti VGen) & "toko" (seperti Etsy) */
@@ -252,7 +298,7 @@ async function createDefaultState() {
     notesByDate: {
       [today]: { catatan: '', challenge: '' },
     },
-    discordTemplates: { ...DEFAULT_TEMPLATES_BY_ROLE },
+    discordTemplates: {},
   };
 }
 
@@ -276,7 +322,7 @@ function ensureStateShape(state) {
   }
   delete state.marketConfig;
   if (!state.discordTemplates) {
-    state.discordTemplates = { ...DEFAULT_TEMPLATES_BY_ROLE };
+    state.discordTemplates = {};
   }
   Object.keys(state.discordTemplates).forEach((role) => {
     const tpl = state.discordTemplates[role];
@@ -2197,47 +2243,119 @@ function openRoutineModal() {
    Discord Report Generator & 1-Tap Copy
    ========================================================================== */
 
-function getTemplateForCurrentRole() {
-  const role = currentUser.role;
-  return (appState.discordTemplates && appState.discordTemplates[role]) || DEFAULT_TEMPLATES_BY_ROLE[role];
+let reportGreeting = null;
+let reportTab = 'task';
+
+function allowedGreetings() {
+  return GREETINGS_BY_ROLE[currentUser.role] || ['siang', 'sore'];
 }
 
-function buildDiscordReportText() {
-  const tasks = appState.dailyTasks.filter(
-    (t) => t.date === selectedDate && t.assignee === currentUser.id
-  );
+/** Salam otomatis menurut jam, disesuaikan dengan yang boleh dipakai role */
+function defaultGreeting() {
+  const h = new Date().getHours();
+  const byTime = h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18 ? 'sore' : 'malam';
+  const allowed = allowedGreetings();
+  if (allowed.includes(byTime)) return byTime;
+  const idx = GREETINGS.indexOf(byTime);
+  return allowed.slice().sort((a, b) => Math.abs(GREETINGS.indexOf(a) - idx) - Math.abs(GREETINGS.indexOf(b) - idx))[0];
+}
 
-  const todoNumbered = tasks.length
-    ? tasks.map((t, idx) => `${idx + 1}. ${t.title}${t.done ? ' ✅' : ''}`).join('\n')
-    : '1. (Belum ada task hari ini)';
+function currentGreeting() {
+  if (!reportGreeting || !allowedGreetings().includes(reportGreeting)) reportGreeting = defaultGreeting();
+  return reportGreeting;
+}
 
-  const monthName = formatMonthIndo(selectedDate);
-  const data = getMarketForDate(selectedDate);
-  const panoramaTotal = getPanoramaTotal(data);
-  const blocks = {};
-  // Koordinator melaporkan semua market; Admin hanya market tanggung jawabnya
-  const myMarkets = getOrderedMarkets().mine;
-  const reportMarkets = myMarkets.length || !isKoordinator() ? myMarkets : getMarkets();
-  reportMarkets.forEach((mk) => { blocks[mk.id] = buildMarketBlock(mk, data[mk.id], monthName); });
-  const allBlocks = Object.values(blocks).join('\n\n');
+function templateKey(kind) {
+  return `${kind}:${currentUser.id}`;
+}
 
+/** Template milik orang ini; kalau belum ada, pakai template lama yang pernah diubah, atau bawaan */
+function getReportTemplate(kind) {
+  const own = appState.discordTemplates && appState.discordTemplates[templateKey(kind)];
+  if (typeof own === 'string' && own.trim()) return own;
+  if (kind === 'task') {
+    const legacy = appState.discordTemplates && appState.discordTemplates[currentUser.role];
+    const legacyDefault = LEGACY_ROLE_TEMPLATES[currentUser.role];
+    if (typeof legacy === 'string' && legacy.trim() && legacy !== legacyDefault) {
+      return legacy.replace(/^Selamat (pagi|siang|sore|malam)/i, '{{salam}}');
+    }
+  }
+  return DEFAULT_REPORT_TEMPLATES[kind];
+}
+
+function getOrderServices() {
+  const list = appState.discordTemplates && appState.discordTemplates[`services:${currentUser.id}`];
+  return Array.isArray(list) && list.length ? list : DEFAULT_ORDER_SERVICES;
+}
+
+function fillTemplate(tpl, vars) {
+  let out = tpl;
+  Object.keys(vars).forEach((k) => {
+    out = out.split(`{{${k}}}`).join(vars[k]);
+  });
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function baseVars() {
+  const g = currentGreeting();
+  return {
+    salam: `Selamat ${g}`,
+    nama: currentUser.name,
+    tanggal: formatDateIndo(selectedDate),
+    bulan: formatMonthIndo(selectedDate),
+    role: roleShortLabel(currentUser.role),
+  };
+}
+
+function reportMarkets() {
+  const mine = getOrderedMarkets().mine;
+  return mine.length || !isKoordinator() ? mine : getMarkets();
+}
+
+function buildTaskReport() {
+  const tasks = appState.dailyTasks.filter((t) => t.date === selectedDate && t.assignee === currentUser.id);
   const notes = getNotesForDate(selectedDate);
-  const tpl = getTemplateForCurrentRole();
+  return fillTemplate(getReportTemplate('task'), {
+    ...baseVars(),
+    todo_numbered: tasks.length
+      ? tasks.map((t, idx) => `${idx + 1}. ${t.title}${t.done ? ' ✅' : ''}`).join('\n')
+      : '1. (Belum ada task hari ini)',
+    catatan: notes.catatan?.trim() || '-',
+    challenge: notes.challenge?.trim() || '-',
+    // template lama yang masih memuat market tetap berjalan
+    market_blocks: '',
+    panorama_total: String(Math.round(getPanoramaTotal(getMarketForDate(selectedDate)) * 100) / 100),
+  });
+}
 
-  return tpl
-    .replaceAll('{{tanggal}}', formatDateIndo(selectedDate))
-    .replaceAll('{{bulan}}', monthName)
-    .replaceAll('{{nama}}', currentUser.name)
-    .replaceAll('{{role}}', roleShortLabel(currentUser.role))
-    .replaceAll('{{todo_numbered}}', todoNumbered)
-    .replaceAll('{{market_blocks}}', allBlocks)
-    .replaceAll('{{vgen_block}}', blocks.vgen || '')
-    .replaceAll('{{etsy_block}}', blocks.etsy || '')
-    .replaceAll('{{panorama_total}}', String(Math.round(panoramaTotal * 100) / 100))
-    .replaceAll('{{catatan}}', notes.catatan?.trim() || '-')
-    .replaceAll('{{challenge}}', notes.challenge?.trim() || '-')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+function buildMarketReport() {
+  const data = getMarketForDate(selectedDate);
+  const monthName = formatMonthIndo(selectedDate);
+  const markets = reportMarkets();
+  return fillTemplate(getReportTemplate('market'), {
+    ...baseVars(),
+    market_blocks: markets.length
+      ? markets.map((mk) => buildMarketBlock(mk, data[mk.id], monthName)).join('\n\n')
+      : '(Belum ada market yang kamu pegang)',
+    panorama_total: String(Math.round(getPanoramaTotal(data) * 100) / 100),
+  });
+}
+
+function buildOrderReport() {
+  const mk = getMarkets().find((m) => m.id === document.getElementById('order-market').value);
+  const nominalRaw = document.getElementById('order-nominal').value;
+  const nominal = nominalRaw === '' ? '…' : String(Math.round(Number(nominalRaw) * 100) / 100);
+  return fillTemplate(getReportTemplate('order'), {
+    ...baseVars(),
+    market: mk ? mk.name : '…',
+    layanan: document.getElementById('order-service').value || '…',
+    nominal,
+  });
+}
+
+/* Dipertahankan untuk kode lama: laporan task */
+function buildDiscordReportText() {
+  return buildTaskReport();
 }
 
 function buildMarketBlock(mk, v, monthName) {
@@ -2291,17 +2409,79 @@ async function copyText(text) {
   }
 }
 
-function refreshDiscordPreview() {
-  document.getElementById('discord-preview-text').textContent = buildDiscordReportText();
+function renderGreetingPills() {
+  const box = document.getElementById('greeting-pills');
+  const cur = currentGreeting();
+  box.innerHTML = allowedGreetings()
+    .map((g) => `<button type="button" class="filter-pill ${g === cur ? 'active' : ''}" data-greeting="${g}">${g[0].toUpperCase() + g.slice(1)}</button>`)
+    .join('');
+  box.querySelectorAll('[data-greeting]').forEach((b) =>
+    b.addEventListener('click', () => {
+      reportGreeting = b.dataset.greeting;
+      renderGreetingPills();
+      refreshDiscordPreview();
+    })
+  );
 }
 
-function openDiscordModal(tab = 'preview') {
+function fillOrderSelects() {
+  const mSel = document.getElementById('order-market');
+  const prevM = mSel.value;
+  const markets = reportMarkets();
+  mSel.innerHTML = markets.map((m) => `<option value="${escapeHTML(m.id)}">${escapeHTML(m.name)}</option>`).join('')
+    || '<option value="">(belum ada market)</option>';
+  if (markets.some((m) => m.id === prevM)) mSel.value = prevM;
+  const sSel = document.getElementById('order-service');
+  const prevS = sSel.value;
+  const services = getOrderServices();
+  sSel.innerHTML = services.map((x) => `<option value="${escapeHTML(x)}">${escapeHTML(x)}</option>`).join('');
+  if (services.includes(prevS)) sSel.value = prevS;
+  document.getElementById('order-services-input').value = services.join('\n');
+}
+
+function refreshDiscordPreview() {
+  if (reportTab === 'task') document.getElementById('preview-task').textContent = buildTaskReport();
+  if (reportTab === 'market') document.getElementById('preview-market').textContent = buildMarketReport();
+  if (reportTab === 'order') document.getElementById('preview-order').textContent = buildOrderReport();
+}
+
+function showTemplateEditor() {
+  const kind = document.getElementById('template-kind').value;
+  document.getElementById('discord-template-input').value = getReportTemplate(kind);
+  document.getElementById('template-vars').innerHTML =
+    'Variabel: ' + TEMPLATE_VARS[kind].map((v) => `<code>{{${v}}}</code>`).join(', ') +
+    '<br>Template ini milikmu sendiri; anggota lain punya template masing-masing.';
+}
+
+function setReportTab(tab) {
+  const market = canAccessMarket();
+  if (!market && (tab === 'market' || tab === 'order')) tab = 'task';
+  reportTab = tab;
+  document.querySelectorAll('[data-report-tab]').forEach((b) => b.classList.toggle('active', b.dataset.reportTab === tab));
+  document.querySelectorAll('.report-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
+  document.getElementById('greeting-row').classList.toggle('hidden', tab === 'template');
+  if (tab === 'order') fillOrderSelects();
+  if (tab === 'template') showTemplateEditor();
+  refreshDiscordPreview();
+}
+
+function openDiscordModal(tab = 'task') {
   renderMarketAndNotes();
-  const tpl = getTemplateForCurrentRole();
-  document.getElementById('challenge-group').classList.toggle('hidden', !tpl.includes('{{challenge}}'));
-  document.getElementById('discord-template-input').value = tpl;
+  const market = canAccessMarket();
+  document.querySelectorAll('#discord-modal .market-only').forEach((el) => {
+    el.classList.toggle('hidden', !market);
+    if (el.tagName === 'OPTION') el.disabled = !market;
+  });
+  reportGreeting = null;
+  renderGreetingPills();
   document.getElementById('discord-modal').classList.remove('hidden');
-  document.getElementById(tab === 'template' ? 'discord-tab-template' : 'discord-tab-preview').click();
+  setReportTab(tab === 'preview' ? 'task' : tab);
+}
+
+async function copyReport(text, label) {
+  const ok = await copyText(text);
+  showToast(ok ? `${label} berhasil di-copy! 📋` : 'Gagal copy otomatis — salin manual dari preview');
+  return ok;
 }
 
 /* ==========================================================================
@@ -2584,17 +2764,24 @@ async function init() {
     closeEntityModal();
   });
 
-  // Laporan Discord: isi catatan + copy (tombol di kartu peach)
-  document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('preview'));
+  // Laporan Discord: task, market, order masuk, template (per orang)
+  document.getElementById('open-discord-hero-btn').addEventListener('click', () => openDiscordModal('task'));
   document.getElementById('open-discord-btn').addEventListener('click', () => {
     document.getElementById('daily-options-popover').classList.add('hidden');
     openDiscordModal('template');
+  });
+  document.getElementById('market-report-btn').addEventListener('click', () => {
+    saveMarket();
+    openDiscordModal('market');
   });
   const discordModal = document.getElementById('discord-modal');
   document.getElementById('close-discord-modal').addEventListener('click', () => discordModal.classList.add('hidden'));
   discordModal.addEventListener('click', (e) => {
     if (e.target === discordModal) discordModal.classList.add('hidden');
   });
+  document.querySelectorAll('[data-report-tab]').forEach((b) =>
+    b.addEventListener('click', () => setReportTab(b.dataset.reportTab))
+  );
   ['daily-notes-input', 'daily-challenge-input'].forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
       appState.notesByDate[notesKey(selectedDate)] = {
@@ -2605,43 +2792,49 @@ async function init() {
       refreshDiscordPreview();
     });
   });
-  document.getElementById('discord-tab-preview').addEventListener('click', () => {
-    document.getElementById('discord-tab-preview').classList.add('active');
-    document.getElementById('discord-tab-template').classList.remove('active');
-    document.getElementById('discord-preview-pane').classList.remove('hidden');
-    document.getElementById('discord-template-pane').classList.add('hidden');
-    refreshDiscordPreview();
-  });
-  document.getElementById('discord-tab-template').addEventListener('click', () => {
-    document.getElementById('discord-tab-template').classList.add('active');
-    document.getElementById('discord-tab-preview').classList.remove('active');
-    document.getElementById('discord-template-pane').classList.remove('hidden');
-    document.getElementById('discord-preview-pane').classList.add('hidden');
-  });
+  ['order-market', 'order-service', 'order-nominal'].forEach((id) =>
+    document.getElementById(id).addEventListener('input', refreshDiscordPreview)
+  );
   document.getElementById('save-notes-btn').addEventListener('click', () => {
     saveNotes();
     showToast('Catatan tersimpan 💾');
   });
-  document.getElementById('copy-discord-btn').addEventListener('click', async () => {
+  document.getElementById('copy-task-btn').addEventListener('click', async () => {
     saveNotes();
-    const ok = await copyText(buildDiscordReportText());
-    if (ok) {
-      showToast('Laporan Discord berhasil di-copy! 📋');
-      discordModal.classList.add('hidden');
-    } else {
-      document.querySelector('.discord-preview-details').open = true;
-      showToast('Gagal copy otomatis — salin manual dari preview');
-    }
+    if (await copyReport(buildTaskReport(), 'Laporan task')) discordModal.classList.add('hidden');
+    else document.querySelector('.discord-preview-details').open = true;
   });
-  document.getElementById('save-discord-template-btn').addEventListener('click', () => {
-    appState.discordTemplates[currentUser.role] = document.getElementById('discord-template-input').value;
+  document.getElementById('copy-market-btn').addEventListener('click', () => copyReport(buildMarketReport(), 'Laporan market'));
+  document.getElementById('goto-market-btn').addEventListener('click', () => {
+    discordModal.classList.add('hidden');
+    switchTab('market');
+  });
+  document.getElementById('copy-order-btn').addEventListener('click', () => {
+    if (document.getElementById('order-nominal').value === '') {
+      showToast('Isi nominalnya dulu');
+      document.getElementById('order-nominal').focus();
+      return;
+    }
+    copyReport(buildOrderReport(), 'Pengumuman order');
+  });
+  document.getElementById('save-services-btn').addEventListener('click', () => {
+    const list = document.getElementById('order-services-input').value
+      .split('\n').map((x) => x.trim()).filter(Boolean);
+    appState.discordTemplates[`services:${currentUser.id}`] = list.length ? list : DEFAULT_ORDER_SERVICES.slice();
     syncToCloudIfConfigured();
-    showToast('Template laporan disimpan');
-    document.getElementById('challenge-group').classList.toggle('hidden', !getTemplateForCurrentRole().includes('{{challenge}}'));
-    document.getElementById('discord-tab-preview').click();
+    fillOrderSelects();
+    refreshDiscordPreview();
+    showToast('Pilihan layanan disimpan');
+  });
+  document.getElementById('template-kind').addEventListener('change', showTemplateEditor);
+  document.getElementById('save-discord-template-btn').addEventListener('click', () => {
+    const kind = document.getElementById('template-kind').value;
+    appState.discordTemplates[templateKey(kind)] = document.getElementById('discord-template-input').value;
+    syncToCloudIfConfigured();
+    showToast('Template disimpan (khusus milikmu)');
   });
   document.getElementById('reset-discord-template-btn').addEventListener('click', () => {
-    document.getElementById('discord-template-input').value = DEFAULT_TEMPLATES_BY_ROLE[currentUser.role];
+    document.getElementById('discord-template-input').value = DEFAULT_REPORT_TEMPLATES[document.getElementById('template-kind').value];
   });
 
   // Google Sheets & Demo Reset Settings

@@ -1558,3 +1558,12 @@ button, input, select, textarea {
 /* v15 — per orang */
 .role-mini { font-size: 0.7em; font-weight: 600; opacity: 0.7; margin-left: 4px; }
 .role-select { width: auto; padding: 4px 8px; font-size: 0.8rem; height: auto; }
+
+
+/* v16 — laporan */
+.report-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.greeting-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.order-grid { display: grid; grid-template-columns: 1fr 1.3fr 0.8fr; gap: 0 8px; }
+@media (max-width: 520px) { .order-grid { grid-template-columns: 1fr; } }
+.order-services-edit summary { cursor: pointer; font-size: 0.84rem; font-weight: 700; color: var(--text-secondary); }
+#discord-modal .discord-preview { white-space: pre-wrap; max-height: 280px; overflow: auto; }
