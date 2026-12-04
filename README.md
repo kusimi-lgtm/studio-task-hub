@@ -69,6 +69,8 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+**v26** — Tampilan layar lebar (laptop & iPad): menu samping tetap terlihat, seluruh anggota tim tampil berdampingan sebagai kolom, panel kanan berisi Catatan/Challenge (tersimpan otomatis), Akan Datang, dan ringkasan Market hari ini. Deskripsi task panjang dipotong 2 baris (ketuk untuk buka). Tampilan HP tidak berubah.
+
 **v25** — Earn Bulan Ini terisi otomatis saat Earn Today diisi (Earn Bulan Ini s/d kemarin + Earn Today), tetap bisa diubah manual. Earn Bulan Ini kembali ke 0 saat ganti bulan.
 
 **v24** — Tanda ❌ di laporan task hanya berlaku untuk laporan sore & malam (dan tanggal yang sudah lewat). Laporan pagi/siang tidak memakai ❌; task yang belum dikerjakan ditulis tanpa tanda.

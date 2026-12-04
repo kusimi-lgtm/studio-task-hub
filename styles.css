@@ -584,7 +584,8 @@ button, input, select, textarea {
   flex: 1;
 }
 
-.drawer-item {
+.drawer-item,
+.side-item {
   width: 100%;
   text-align: left;
   padding: 12px 14px;
@@ -598,12 +599,14 @@ button, input, select, textarea {
   transition: all 0.15s ease;
 }
 
-.drawer-item:hover {
+.drawer-item:hover,
+.side-item:hover {
   background-color: var(--bg-surface-alt);
   color: var(--text-primary);
 }
 
-.drawer-item.active {
+.drawer-item.active,
+.side-item.active {
   background-color: var(--peach-card-bg);
   color: var(--peach-card-text);
 }
@@ -1665,3 +1668,68 @@ button, input, select, textarea {
 /* v25 — earn bulan ini otomatis */
 .auto-hint { font-size: 0.72rem; color: var(--text-secondary); margin-top: 3px; }
 .input.auto-filled { box-shadow: 0 0 0 2px rgba(120, 200, 140, 0.55); }
+
+/* ==========================================================================
+   v26 — Tampilan layar lebar (laptop & iPad)
+   ========================================================================== */
+.side-nav, .daily-side { display: none; }
+.app-body { display: block; }
+.task-desc, .poker-item-sub {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.task-desc.expanded, .poker-item-sub.expanded { -webkit-line-clamp: unset; display: block; }
+
+@media (min-width: 768px) {
+  .app-container { max-width: 1440px; padding: 20px 24px 28px; }
+  .app-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .side-nav {
+    display: flex; flex-direction: column; gap: 4px;
+    position: sticky; top: 16px;
+    padding: 10px; border-radius: 22px;
+    background-color: var(--bg-surface-alt); border: 1px solid var(--border-color);
+  }
+  .side-nav .side-item { padding: 11px 14px; }
+  .side-nav .side-item.hidden { display: none; }
+
+  /* Kolom tim berdampingan: kartu ringkas */
+  .poker-nav-bar { display: none; }
+  .poker-carousel {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    overflow: visible; scroll-snap-type: none; padding-bottom: 0;
+  }
+  .poker-carousel.single-card { display: grid; grid-template-columns: minmax(0, 620px); }
+  .poker-card { max-width: none; min-height: 0; width: auto; }
+  .poker-carousel:not(.single-card) .poker-item { flex-wrap: wrap; }
+  .poker-carousel:not(.single-card) .poker-item .task-check-wrap { flex: 1 1 100%; }
+  .poker-carousel:not(.single-card) .poker-row-actions { flex: 1 1 100%; justify-content: flex-end; }
+
+  /* Kolom tim berdampingan: list kartu */
+  #daily-tasks-viewport:has(> .role-group-block + .role-group-block) {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start;
+  }
+  #daily-tasks-viewport > .role-group-block { margin-bottom: 0; }
+
+}
+
+@media (min-width: 1100px) {
+  .app-body { grid-template-columns: 200px minmax(0, 1fr); gap: 22px; }
+  #tab-daily:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+  .daily-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+  .side-card {
+    padding: 14px; border-radius: 20px;
+    background-color: var(--bg-surface-alt); border: 1px solid var(--border-color);
+  }
+  .side-card.hidden { display: none; }
+  .side-card .textarea { min-height: 80px; width: 100%; box-sizing: border-box; }
+  .side-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .side-status { font-size: 0.74rem; color: var(--text-secondary); margin-top: 6px; }
+  .side-mk {
+    display: flex; justify-content: space-between; gap: 8px; align-items: center;
+    padding: 8px 10px; margin-bottom: 6px; border-radius: 12px;
+    background: var(--bg-surface); border-left: 5px solid var(--market-color);
+    font-size: 0.84rem;
+  }
+  .side-mk-name { font-weight: 800; }
+  .side-mk-nums { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #side-upcoming-slot .daily-upcoming { margin-top: 0; }
+}

@@ -1167,7 +1167,7 @@ function closeDrawer() {
 
 function switchTab(tabName) {
   activeTab = tabName;
-  document.querySelectorAll('.drawer-item').forEach((b) => {
+  document.querySelectorAll('.drawer-item, .side-item').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tabName);
   });
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
@@ -1222,10 +1222,10 @@ function updateHeaderUI() {
   if (marketBtn) {
     marketBtn.classList.toggle('hidden', !canAccessMarket());
   }
-  const drawerMarketBtn = document.getElementById('drawer-market-btn');
-  if (drawerMarketBtn) {
-    drawerMarketBtn.classList.toggle('hidden', !canAccessMarket());
-  }
+  ['drawer-market-btn', 'side-market-btn'].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) b.classList.toggle('hidden', !canAccessMarket());
+  });
   const heroActions = document.getElementById('hero-peach-actions');
   if (heroActions) {
     heroActions.style.gridTemplateColumns = canAccessMarket() ? '1fr 1fr' : '1fr';
@@ -1299,6 +1299,63 @@ function renderDailyTasks() {
     renderDailyCardsStyle(viewport, rolesToShow, filterStatus);
   }
   renderDailyUpcoming();
+  renderDailySide();
+}
+
+/* ---------- Tampilan layar lebar (laptop & iPad): panel kanan ---------- */
+const wideMQ = window.matchMedia('(min-width: 1100px)');
+
+function renderDailySide() {
+  const side = document.getElementById('daily-side');
+  if (!side || !currentUser) return;
+  // Kotak "Akan Datang" pindah ke panel kanan di layar lebar
+  const up = document.getElementById('daily-upcoming');
+  const slot = document.getElementById('side-upcoming-slot');
+  const mainVp = document.getElementById('daily-tasks-viewport');
+  if (wideMQ.matches && up.parentElement !== slot) slot.appendChild(up);
+  if (!wideMQ.matches && up.parentElement === slot) mainVp.after(up);
+
+  const notes = getNotesForDate(selectedDate);
+  const n = document.getElementById('side-notes');
+  const c = document.getElementById('side-challenge');
+  if (document.activeElement !== n) n.value = notes.catatan || '';
+  if (document.activeElement !== c) c.value = notes.challenge || '';
+
+  const card = document.getElementById('side-market-card');
+  card.classList.toggle('hidden', guestMode ? false : !canAccessMarket());
+  if (card.classList.contains('hidden')) return;
+  const { mine } = getOrderedMarkets();
+  const list = mine.length ? mine : getMarkets();
+  const data = getMarketForDate(selectedDate);
+  document.getElementById('side-market').innerHTML = list.length
+    ? list
+        .map((mk) => {
+          const v = data[mk.id] || {};
+          return `<div class="side-mk" style="--market-color:${escapeHTML(mk.color || '#8b85ff')}">
+            <span class="side-mk-name">${escapeHTML(mk.name)}</span>
+            <span class="side-mk-nums">🛒 ${Number(v.newOrder || 0)} · ${formatMoney(v.earnToday)} / ${formatMoney(v.earnMonth)}</span>
+          </div>`;
+        })
+        .join('') + '<div class="side-status">🛒 new order · earn hari ini / bulan ini</div>'
+    : '<div class="side-status">Belum ada market.</div>';
+}
+
+let sideNotesTimer = null;
+function onSideNotesInput() {
+  const catatan = document.getElementById('side-notes').value;
+  const challenge = document.getElementById('side-challenge').value;
+  appState.notesByDate[notesKey(selectedDate)] = { catatan, challenge };
+  // samakan dengan kolom di jendela laporan
+  document.getElementById('daily-notes-input').value = catatan;
+  document.getElementById('daily-challenge-input').value = challenge;
+  saveLocalState();
+  const st = document.getElementById('side-notes-status');
+  st.textContent = 'Menyimpan...';
+  clearTimeout(sideNotesTimer);
+  sideNotesTimer = setTimeout(() => {
+    syncToCloudIfConfigured();
+    st.textContent = 'Tersimpan otomatis';
+  }, 1200);
 }
 
 /** Kotak "Akan Datang" di Task Harian — terhubung ke halaman Timeline */
@@ -1497,7 +1554,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
       <div class="poker-card-header">
         <div>
           <div class="poker-role-name">${personHeader(person)}</div>
-          <div class="poker-count">${doneNum} dari ${tasks.length} selesai ${!editable ? '• 👁️ Hanya Lihat' : ''}</div>
+          <div class="poker-count">${uiLang() === 'en' ? `${doneNum} of ${tasks.length} done` : `${doneNum} dari ${tasks.length} selesai`} ${!editable ? '• 👁️ Hanya Lihat' : ''}</div>
         </div>
         <span class="poker-suit badge badge-${role}">${roleSuit(role)}</span>
       </div>
@@ -3501,7 +3558,7 @@ async function init() {
   document.getElementById('drawer-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'drawer-backdrop') closeDrawer();
   });
-  document.querySelectorAll('.drawer-item').forEach((btn) => {
+  document.querySelectorAll('.drawer-item, .side-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
@@ -3613,6 +3670,9 @@ async function init() {
   document.querySelectorAll('[data-report-tab]').forEach((b) =>
     b.addEventListener('click', () => setReportTab(b.dataset.reportTab))
   );
+  ['side-notes', 'side-challenge'].forEach((id) => document.getElementById(id).addEventListener('input', onSideNotesInput));
+  document.getElementById('side-market-open').addEventListener('click', () => switchTab('market'));
+  wideMQ.addEventListener('change', () => currentUser && renderDailyTasks());
   ['daily-notes-input', 'daily-challenge-input'].forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
       appState.notesByDate[notesKey(selectedDate)] = {
@@ -3621,8 +3681,18 @@ async function init() {
       };
       saveLocalState();
       refreshDiscordPreview();
+      renderDailySide();
     });
   });
+  // Deskripsi task panjang dipotong 2 baris; ketuk untuk lihat lengkap (tanpa mencentang task)
+  document.addEventListener('click', (e) => {
+    const d = e.target.closest('.task-desc, .poker-item-sub');
+    if (!d) return;
+    if (d.classList.contains('expanded') || d.scrollHeight > d.clientHeight + 2) {
+      e.preventDefault();
+      d.classList.toggle('expanded');
+    }
+  }, true);
   ['order-market', 'order-service', 'order-nominal'].forEach((id) =>
     document.getElementById(id).addEventListener('input', refreshDiscordPreview)
   );

@@ -333,6 +333,12 @@
     'Progres dikosongkan': 'Progress cleared',
     'tidak dikerjakan': 'not done',
     'Centang task yang selesai, isi ⏳ progres yang belum, lalu kirim update sore 🌇': 'Tick finished tasks, fill in ⏳ progress for unfinished ones, then send the afternoon update 🌇',
+    'Tersimpan otomatis': 'Saved automatically',
+    'Menyimpan...': 'Saving...',
+    '📊 Market Hari Ini': "📊 Today's Markets",
+    'Isi →': 'Fill in →',
+    '🛒 new order · earn hari ini / bulan ini': '🛒 new orders · earn today / this month',
+    'Belum ada market.': 'No markets yet.',
     'Variabel:': 'Variables:',
     'Task rutin pagi koordinator.': 'Coordinator morning routine task.',
     'Task rutin harian admin.': 'Admin daily routine task.',
@@ -385,7 +391,10 @@
   }
 
   function translateEl(el) {
-    if (el.nodeType !== 1 || el.closest(SKIP)) return;
+    if (el.nodeType !== 1) return;
+    // placeholder kolom isian tetap diterjemahkan, isinya tidak
+    const host = el.tagName === 'TEXTAREA' ? el.parentElement : el;
+    if (host && host.closest(SKIP)) return;
     ATTRS.forEach((a) => {
       const v = el.getAttribute(a);
       if (v) {
