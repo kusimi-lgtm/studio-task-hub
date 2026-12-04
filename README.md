@@ -69,6 +69,8 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+**v24** — Tanda ❌ di laporan task hanya berlaku untuk laporan sore & malam (dan tanggal yang sudah lewat). Laporan pagi/siang tidak memakai ❌; task yang belum dikerjakan ditulis tanpa tanda.
+
 **v23** — Status task: klik centang = ✅ selesai; tombol ⏳ Progres untuk isi persentase (on progress); task tanpa centang & tanpa progres sampai jam 16.45 (atau tanggal yang sudah lewat) ditandai ❌ tidak dikerjakan. Laporan task otomatis memakai ✅ / ⏳ xx% / ❌. Catatan: kendala task yang belum selesai dijelaskan di kolom Challenge. Panel Opsi & Filter tidak lagi terpotong di HP.
 
 **v22** — Logo baru: kotak centang (ganti logo bintang), termasuk ikon aplikasi di HP. Task Harian punya kotak "📅 Akan Datang (7 hari)" yang terhubung ke Timeline; memilih tanggal mendatang di Task Harian menampilkan task yang dijadwalkan untuk tanggal itu.

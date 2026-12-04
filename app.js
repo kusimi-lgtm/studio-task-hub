@@ -794,6 +794,17 @@ function taskStatusMark(t, atReport = false) {
   return '';
 }
 
+/** ❌ hanya berlaku di laporan sore & malam (dan untuk tanggal yang sudah lewat) — tidak di laporan pagi/siang */
+function missedCountsInReport() {
+  return selectedDate < getTodayISO() || ['sore', 'malam'].includes(currentGreeting());
+}
+
+function reportTaskMark(t) {
+  const st = taskStatus(t, true);
+  if (st === 'missed' && !missedCountsInReport()) return '';
+  return taskStatusMark(t, true);
+}
+
 function taskStatusBadgeHTML(t) {
   const st = taskStatus(t);
   if (st === 'progress') return `<span class="badge status-progress">⏳ ${taskProgress(t)}%</span>`;
@@ -2916,7 +2927,7 @@ function buildTaskReport() {
   return fillTemplate(getReportTemplate('task'), {
     ...baseVars(),
     todo_numbered: tasks.length
-      ? tasks.map((t, idx) => `${idx + 1}. ${t.title} ${taskStatusMark(t, true)}`).join('\n')
+      ? tasks.map((t, idx) => `${idx + 1}. ${t.title} ${reportTaskMark(t)}`.trimEnd()).join('\n')
       : '1. (Belum ada task hari ini)',
     catatan: notes.catatan?.trim() || '-',
     challenge: notes.challenge?.trim() || '-',
