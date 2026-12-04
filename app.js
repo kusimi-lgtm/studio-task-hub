@@ -761,6 +761,90 @@ function peopleForDisplay(filterKey, items) {
   return list;
 }
 
+/* ---------- Status task: ✅ selesai · ⏳ on progress (%) · ❌ tidak dikerjakan ---------- */
+/** Jam pelaporan terakhir hari itu (update sore). Setelah jam ini task tanpa progres ditandai ❌ */
+const FINAL_REPORT_AT = '16:45';
+
+function taskProgress(t) {
+  const p = Number(t.progress);
+  return Number.isFinite(p) && p > 0 && p < 100 ? Math.round(p) : 0;
+}
+
+function reportTimePassed(dateISO) {
+  const today = getTodayISO();
+  if (dateISO < today) return true;
+  if (dateISO > today) return false;
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return hhmm >= FINAL_REPORT_AT;
+}
+
+/** 'done' | 'progress' | 'missed' | 'todo' */
+function taskStatus(t, atReport = false) {
+  if (t.done) return 'done';
+  if (taskProgress(t)) return 'progress';
+  return atReport || reportTimePassed(t.date) ? 'missed' : 'todo';
+}
+
+function taskStatusMark(t, atReport = false) {
+  const st = taskStatus(t, atReport);
+  if (st === 'done') return '✅';
+  if (st === 'progress') return `⏳ ${taskProgress(t)}%`;
+  if (st === 'missed') return '❌';
+  return '';
+}
+
+function taskStatusBadgeHTML(t) {
+  const st = taskStatus(t);
+  if (st === 'progress') return `<span class="badge status-progress">⏳ ${taskProgress(t)}%</span>`;
+  if (st === 'missed') return '<span class="badge status-missed">❌ Tidak dikerjakan</span>';
+  return '';
+}
+
+function progressButtonHTML(t, compact = false) {
+  if (t.done) return '';
+  const p = taskProgress(t);
+  return `<button type="button" class="btn btn-secondary btn-sm progress-btn" title="Isi persentase progres">${p ? `⏳ ${p}%` : compact ? '⏳' : '⏳ Progres'}</button>`;
+}
+
+function openProgressModal(task, rerender) {
+  const p = taskProgress(task);
+  const html = `
+    <p class="section-subtitle" style="margin:0 0 10px;"><strong>${escapeHTML(task.title)}</strong></p>
+    <div class="form-group">
+      <label class="form-label">Persentase yang sudah dikerjakan (%)</label>
+      <input name="progress" type="number" min="0" max="100" step="5" class="input" value="${p || ''}" placeholder="Contoh: 60" />
+      <div class="progress-quick">
+        ${[25, 50, 75, 90].map((v) => `<button type="button" class="btn btn-ghost btn-sm pq" data-v="${v}">${v}%</button>`).join('')}
+      </div>
+    </div>
+    <div class="progress-legend">
+      <div>✅ Selesai: cukup centang task-nya.</div>
+      <div>⏳ Diisi persentase: task dianggap <strong>on progress</strong>.</div>
+      <div>❌ Tidak diisi & tidak dicentang sampai jam ${FINAL_REPORT_AT}: task dianggap <strong>tidak dikerjakan</strong>.</div>
+    </div>
+    <p class="progress-note">💡 Jika belum selesai, jelaskan kendalanya di kolom <strong>Challenge / Pembelajaran</strong>.</p>
+  `;
+  openEntityModal('⏳ Progres Task', html, (fd) => {
+    const v = Math.max(0, Math.min(100, Math.round(Number(fd.get('progress')) || 0)));
+    if (v >= 100) {
+      task.done = true;
+      task.progress = 0;
+      showToast('Task selesai ✅');
+    } else {
+      task.progress = v;
+      showToast(v ? `Progres ${v}% disimpan ⏳` : 'Progres dikosongkan');
+    }
+    syncToCloudIfConfigured();
+    rerender();
+  });
+  document.querySelectorAll('#entity-form .pq').forEach((b) =>
+    b.addEventListener('click', () => {
+      document.querySelector('#entity-form [name=progress]').value = b.dataset.v;
+    })
+  );
+}
+
 /* ---------- Task terjadwal & Timeline ---------- */
 function addDaysISO(iso, n) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -854,7 +938,7 @@ function renderTimeline() {
       <div class="tl-list">
         ${mine.map(({ t, kind }) => `
           <div class="tl-item ${t.done ? 'is-done' : ''}" data-id="${escapeHTML(t.id)}" data-kind="${kind}">
-            <span class="tl-mark">${kind === 'routine' ? '🔄' : kind === 'scheduled' ? '📅' : t.done ? '✅' : '⬜'}</span>
+            <span class="tl-mark">${kind === 'routine' ? '🔄' : kind === 'scheduled' ? '📅' : taskStatusMark(t) || '⬜'}</span>
             <span class="tl-title">${escapeHTML(t.title)}${kind === 'routine' ? ' <em class="tl-note">(rutin otomatis)</em>' : ''}</span>
             ${kind === 'scheduled' && canEditItem(t) ? '<button type="button" class="btn btn-ghost btn-sm tl-edit">Edit</button>' : ''}
           </div>`).join('')}
@@ -1291,7 +1375,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
     } else {
       tasks.forEach((task) => {
         const card = document.createElement('div');
-        card.className = `task-card role-${role} ${task.done ? 'is-done' : ''}`;
+        card.className = `task-card role-${role} ${task.done ? 'is-done' : ''} st-${taskStatus(task)}`;
         card.innerHTML = `
           <div class="task-card-top">
             <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
@@ -1305,10 +1389,12 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
           <div class="task-card-meta">
             <div class="task-meta-left">
               ${task.isRoutine ? '<span class="badge badge-routine">🔄 Rutin</span>' : '<span class="badge badge-studio">📌 Task</span>'}
+              ${taskStatusBadgeHTML(task)}
             </div>
             ${
               editable
                 ? `<div class="task-actions">
+                     ${progressButtonHTML(task)}
                      ${tasks.length > 1 ? orderButtonsHTML() : ''}
                      <button class="btn btn-secondary btn-sm edit-daily-btn" type="button">Edit</button>
                      <button class="btn btn-ghost btn-sm delete-daily-btn" type="button">Hapus</button>
@@ -1326,6 +1412,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
         });
 
         if (editable) {
+          card.querySelector('.progress-btn')?.addEventListener('click', () => openProgressModal(task, renderDailyTasks));
           wireOrderButtons(card, 'dailyTasks', task, renderDailyTasks);
           card.querySelector('.edit-daily-btn').addEventListener('click', () => openDailyModal(task));
           card.querySelector('.delete-daily-btn').addEventListener('click', () => {
@@ -1416,18 +1503,19 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
     } else {
       tasks.forEach((task) => {
         const row = document.createElement('div');
-        row.className = `poker-item ${task.done ? 'is-done' : ''}`;
+        row.className = `poker-item ${task.done ? 'is-done' : ''} st-${taskStatus(task)}`;
         row.innerHTML = `
           <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
             <input type="checkbox" class="task-checkbox" ${task.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
             <div>
               <div class="poker-item-title">${escapeHTML(task.title)}</div>
+              ${taskStatusBadgeHTML(task)}
               ${task.desc ? `<div class="poker-item-sub">${escapeHTML(task.desc)}</div>` : ''}
             </div>
           </label>
           ${
             editable
-              ? `<div class="poker-row-actions">${tasks.length > 1 ? orderButtonsHTML() : ''}<button type="button" class="btn btn-ghost btn-sm poker-edit-btn" style="padding:4px 8px;" title="Edit">✏️</button></div>`
+              ? `<div class="poker-row-actions">${progressButtonHTML(task, true)}${tasks.length > 1 ? orderButtonsHTML() : ''}<button type="button" class="btn btn-ghost btn-sm poker-edit-btn" style="padding:4px 8px;" title="Edit">✏️</button></div>`
               : ''
           }
         `;
@@ -1440,6 +1528,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
         });
 
         if (editable) {
+          row.querySelector('.progress-btn')?.addEventListener('click', () => openProgressModal(task, renderDailyTasks));
           wireOrderButtons(row, 'dailyTasks', task, renderDailyTasks);
           row.querySelector('.poker-edit-btn').addEventListener('click', () => openDailyModal(task));
         }
@@ -2114,7 +2203,7 @@ function renderRoutinesAndSettings() {
 const REMINDER_KEY = 'studio_task_hub_reminders_v1';
 const REMINDERS = [
   { at: '12:00', title: '⏰ 12.00 — Waktunya istirahat!', body: 'Jangan lupa kirim update siang ☀️', greeting: 'siang' },
-  { at: '16:45', title: '⏰ 16.45 — Waktunya pulang!', body: 'Kirim update sore dulu sebelum pulang 🌇', greeting: 'sore' },
+  { at: '16:45', title: '⏰ 16.45 — Waktunya pulang!', body: 'Centang task yang selesai, isi ⏳ progres yang belum, lalu kirim update sore 🌇', greeting: 'sore' },
 ];
 let activeReminder = null;
 
@@ -2827,7 +2916,7 @@ function buildTaskReport() {
   return fillTemplate(getReportTemplate('task'), {
     ...baseVars(),
     todo_numbered: tasks.length
-      ? tasks.map((t, idx) => `${idx + 1}. ${t.title}${t.done ? ' ✅' : ''}`).join('\n')
+      ? tasks.map((t, idx) => `${idx + 1}. ${t.title} ${taskStatusMark(t, true)}`).join('\n')
       : '1. (Belum ada task hari ini)',
     catatan: notes.catatan?.trim() || '-',
     challenge: notes.challenge?.trim() || '-',

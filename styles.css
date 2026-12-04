@@ -1623,3 +1623,41 @@ button, input, select, textarea {
 .du-item { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 8px; font-size: 0.88rem; }
 .du-item .task-title { flex: 1; font-weight: 600; }
 .du-who { font-size: 0.78rem; color: var(--text-secondary); }
+
+/* v23 — status task: ⏳ progres / ❌ tidak dikerjakan */
+.badge.status-progress { background: #fff1c9; color: #7a5600; }
+.badge.status-missed { background: #ffe0e0; color: #a12626; }
+[data-theme="dark"] .badge.status-progress { background: #4a3c12; color: #ffd978; }
+[data-theme="dark"] .badge.status-missed { background: #4a1c1c; color: #ff9d9d; }
+.task-card.st-missed, .poker-item.st-missed { border-color: #f1a3a3; }
+.task-card.st-progress, .poker-item.st-progress { border-color: #f0cf73; }
+.poker-item .badge { margin-top: 4px; display: inline-block; }
+.progress-btn { white-space: nowrap; }
+.progress-quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.progress-legend { font-size: 0.82rem; line-height: 1.6; padding: 10px 12px; border-radius: 12px; background: var(--bg-surface-alt); margin-bottom: 10px; }
+.progress-note { font-size: 0.85rem; margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff1c9; color: #5c4300; }
+[data-theme="dark"] .progress-note { background: #4a3c12; color: #ffe3a0; }
+.challenge-hint { font-size: 0.8rem; color: var(--text-secondary); margin: 4px 0 6px; }
+
+/* v23 — panel Opsi & Filter tidak terpotong di HP */
+@media (max-width: 640px) {
+  .popover-card {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: auto;
+    max-width: none;
+    max-height: 82vh;
+    overflow-y: auto;
+    z-index: 80;
+    box-shadow: 0 0 0 100vmax rgba(10, 8, 25, 0.45), var(--shadow-md);
+  }
+}
+.popover-card .filter-pills,
+.popover-card .segmented,
+.popover-card .pill-row { flex-wrap: wrap; }
+.popover-card .input, .popover-card select { max-width: 100%; box-sizing: border-box; }
+
+.brand-badge, .login-logo { flex-shrink: 0; }
