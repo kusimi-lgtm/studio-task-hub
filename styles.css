@@ -1761,3 +1761,15 @@ button, input, select, textarea {
   #daily-tasks-viewport:has(> .role-group-block + .role-group-block) .task-card-meta .task-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: nowrap; }
   #daily-tasks-viewport:has(> .role-group-block + .role-group-block) .task-card-meta .task-actions .btn { padding-left: 10px; padding-right: 10px; }
 }
+
+/* v28 — menu geser dari kanan (tombol menu ada di kanan atas) */
+.drawer-backdrop { justify-content: flex-end; }
+.drawer-panel {
+  border-right: none;
+  border-left: 1px solid var(--border-color);
+  animation: drawer-in-right 0.22s ease-out;
+}
+@keyframes drawer-in-right {
+  from { transform: translateX(100%); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}

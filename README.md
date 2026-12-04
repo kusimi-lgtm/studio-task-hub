@@ -69,6 +69,8 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+**v28** — Menu geser (Timeline, Pengaturan, dll.) sekarang muncul dari sisi kanan, searah dengan tombol menu di pojok kanan atas.
+
 **v27** — Tombol aksi kartu task tidak lagi meluber di kolom tim; tombol Hapus dipindah ke dalam jendela Edit. Kolom Catatan/Challenge di panel kanan tumbuh otomatis, scrollbar mengikuti tema gelap.
 
 **v26** — Tampilan layar lebar (laptop & iPad): menu samping tetap terlihat, seluruh anggota tim tampil berdampingan sebagai kolom, panel kanan berisi Catatan/Challenge (tersimpan otomatis), Akan Datang, dan ringkasan Market hari ini. Deskripsi task panjang dipotong 2 baris (ketuk untuk buka). Tampilan HP tidak berubah.
