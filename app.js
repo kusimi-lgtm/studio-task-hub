@@ -1807,8 +1807,11 @@ function getMarketForDate(dateISO) {
       const earlier = Object.keys(mbd)
         .filter((k) => k.endsWith(suffix) && k.slice(0, -suffix.length) < dateISO)
         .sort();
-      const last = earlier.length ? mbd[earlier[earlier.length - 1]] : null;
+      const lastKey = earlier.length ? earlier[earlier.length - 1] : null;
+      const last = lastKey ? mbd[lastKey] : null;
       values = last ? { ...last, earnToday: 0 } : {};
+      // Ganti bulan → Earn Bulan Ini mulai dari 0 lagi
+      if (last && lastKey.slice(0, 7) !== dateISO.slice(0, 7)) values.earnMonth = 0;
     }
     result[mk.id] = { ...emptyMarketData(mk.type), ...values };
   });
@@ -1825,6 +1828,18 @@ function getNotesForDate(dateISO) {
 
 function getPanoramaTotal(data) {
   return getMarkets().reduce((sum, mk) => sum + Number((data[mk.id] || {}).earnMonth || 0), 0);
+}
+
+/** Earn bulan ini sebelum tanggal ini (entri terakhir di bulan yang sama), untuk hitung otomatis */
+function earnMonthBase(marketId, dateISO) {
+  const mbd = appState.marketByDate || {};
+  const suffix = `|${marketId}`;
+  const month = dateISO.slice(0, 7);
+  const earlier = Object.keys(mbd)
+    .filter((k) => k.endsWith(suffix) && k.slice(0, 7) === month && k.slice(0, -suffix.length) < dateISO)
+    .sort();
+  if (!earlier.length) return 0;
+  return Number(mbd[earlier[earlier.length - 1]].earnMonth || 0);
 }
 
 function formatMoney(n) {
@@ -1911,6 +1926,21 @@ function renderMarketAndNotes() {
   );
   container.querySelectorAll('input[data-field="earnMonth"]').forEach((inp) => {
     inp.addEventListener('input', updatePanoramaTotalDisplay);
+  });
+  // Earn Today → Earn Bulan Ini terisi otomatis (earn bulan ini s/d kemarin + earn hari ini)
+  container.querySelectorAll('input[data-field="earnToday"]').forEach((inp) => {
+    const monthInp = container.querySelector(`input[data-market="${inp.dataset.market}"][data-field="earnMonth"]`);
+    if (!monthInp || inp.disabled) return;
+    const base = earnMonthBase(inp.dataset.market, selectedDate);
+    inp.addEventListener('input', () => {
+      monthInp.value = String(Math.round((base + Number(inp.value || 0)) * 100) / 100);
+      monthInp.classList.add('auto-filled');
+      updatePanoramaTotalDisplay();
+    });
+    const hint = document.createElement('div');
+    hint.className = 'auto-hint';
+    hint.textContent = `Otomatis: $${base} (s/d kemarin) + Earn Today`;
+    monthInp.after(hint);
   });
   updatePanoramaTotalDisplay();
 

@@ -351,6 +351,7 @@
     [/^(.+) · Ilustrator$/, (m) => `${m[1]} · Illustrator`],
     [/^Progres (\d+)% disimpan ⏳$/, (m) => `Progress ${m[1]}% saved ⏳`],
     [/^❌ Tidak diisi & tidak dicentang sampai jam (.+): task dianggap$/, (m) => `❌ Not filled in & not ticked by ${m[1]}: the task counts as`],
+    [/^Otomatis: \$(.+) \(s\/d kemarin\) \+ Earn Today$/, (m) => `Auto: $${m[1]} (up to yesterday) + Earn Today`],
     [/^Variabel: (.+)$/, (m) => `Variables: ${m[1]}`],
     [/^Koordinator \(me\)$/, () => 'Coordinator (me)'],
     [/^Ilustrator \(me\)$/, () => 'Illustrator (me)'],

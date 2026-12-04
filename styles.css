@@ -1661,3 +1661,7 @@ button, input, select, textarea {
 .popover-card .input, .popover-card select { max-width: 100%; box-sizing: border-box; }
 
 .brand-badge, .login-logo { flex-shrink: 0; }
+
+/* v25 — earn bulan ini otomatis */
+.auto-hint { font-size: 0.72rem; color: var(--text-secondary); margin-top: 3px; }
+.input.auto-filled { box-shadow: 0 0 0 2px rgba(120, 200, 140, 0.55); }
