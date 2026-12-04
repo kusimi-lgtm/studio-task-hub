@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Studio Task Hub — opsi tampilan bahasa Inggris (v21)
+   Studio Task Hub — opsi tampilan bahasa Inggris (v21+)
    Hanya TAMPILAN yang diterjemahkan. Isi (judul task, catatan, nama market)
    dan template laporan Discord/WA tetap Bahasa Indonesia.
    ========================================================================== */
@@ -313,6 +313,10 @@
     'Template rutin dihapus (task yang sudah dibuat tetap ada)': 'Routine template deleted (tasks already created remain)',
     'URL harus berbentuk https://script.google.com/macros/s/…/exec': 'The URL must look like https://script.google.com/macros/s/…/exec',
     'Template ini milikmu sendiri; anggota lain punya template masing-masing.': 'This template is your own; other members have their own templates.',
+    '📅 Dijadwalkan untuk tanggal ini': '📅 Scheduled for this date',
+    '📅 Akan Datang (7 hari)': '📅 Coming Up (7 days)',
+    'Buka Timeline →': 'Open Timeline →',
+    'Task ini akan otomatis masuk ke Task Harian saat tanggalnya tiba.': 'These tasks move into Daily Tasks automatically when the date arrives.',
     'Variabel:': 'Variables:',
     'Task rutin pagi koordinator.': 'Coordinator morning routine task.',
     'Task rutin harian admin.': 'Admin daily routine task.',
@@ -323,7 +327,7 @@
     [/^(.+) berhasil di-copy! 📋$/, (m) => `${tr(m[1])} copied! 📋`],
     [/^(\d+) task terjadwal pindah ke Task Harian hari ini 📅$/, (m) => `${m[1]} scheduled task(s) moved to today's Daily Tasks 📅`],
     [/^Task dijadwalkan untuk (.+)$/, (m) => `Task scheduled for ${m[1]}`],
-    [/^Dijadwalkan untuk (.+) — tersimpan di Task Mingguan$/, (m) => `Scheduled for ${m[1]} — saved in Weekly Tasks`],
+    [/^Dijadwalkan untuk (.+) — lihat di Timeline 📅$/, (m) => `Scheduled for ${m[1]} — see it in Timeline 📅`],
     [/^Password (.+) berhasil diperbarui$/, (m) => `${m[1]}'s password updated`],
     [/^(.+) dihapus dari tim\. Task-nya tetap ada\.$/, (m) => `${m[1]} removed from the team. Their tasks remain.`],
     [/^☁️ Tersinkron pukul (.+)$/, (m) => `☁️ Synced at ${m[1]}`],

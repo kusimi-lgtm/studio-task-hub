@@ -1613,3 +1613,13 @@ button, input, select, textarea {
 .tl-up-day { padding: 10px 12px; border-radius: 14px; background: var(--bg-surface-alt); margin-bottom: 8px; }
 .tl-up-date { background: none; border: none; padding: 0; font-weight: 800; color: var(--text-primary); cursor: pointer; margin-bottom: 4px; text-decoration: underline; text-underline-offset: 3px; }
 .tl-up-item { font-size: 0.86rem; }
+
+/* v22 — akan datang di Task Harian */
+.daily-upcoming { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--bg-surface-alt); border: 1px dashed var(--border-color); }
+.du-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.du-note { font-size: 0.8rem; color: var(--text-secondary); margin: 6px 0 0; }
+.du-day { margin-top: 8px; }
+.du-date { background: none; border: none; padding: 0; font-weight: 800; font-size: 0.85rem; color: var(--text-primary); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.du-item { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 8px; font-size: 0.88rem; }
+.du-item .task-title { flex: 1; font-weight: 600; }
+.du-who { font-size: 0.78rem; color: var(--text-secondary); }

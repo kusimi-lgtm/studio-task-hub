@@ -989,9 +989,9 @@ function roleSuit(role) {
     koordinator: '♠',
     admin: '♦',
     ilustrator: '♥',
-    studio: '✦',
+    studio: '✅',
   };
-  return map[role] || '✦';
+  return map[role] || '✅';
 }
 
 /* ==========================================================================
@@ -1203,6 +1203,54 @@ function renderDailyTasks() {
   } else {
     renderDailyCardsStyle(viewport, rolesToShow, filterStatus);
   }
+  renderDailyUpcoming();
+}
+
+/** Kotak "Akan Datang" di Task Harian — terhubung ke halaman Timeline */
+function renderDailyUpcoming() {
+  const box = document.getElementById('daily-upcoming');
+  if (!box || !currentUser) return;
+  const today = getTodayISO();
+  const future = selectedDate > today;
+  const from = future ? selectedDate : addDaysISO(today, 1);
+  const to = future ? selectedDate : addDaysISO(today, 7);
+  const items = appState.weeklyTasks
+    .filter((w) => w.scheduledDate && w.scheduledDate >= from && w.scheduledDate <= to && canViewItem(w))
+    .filter((w) => dailyRoleFilter === 'all' || w.assignee === currentUser.id)
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+  if (!items.length && !future) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  const byDate = {};
+  items.forEach((w) => (byDate[w.scheduledDate] = byDate[w.scheduledDate] || []).push(w));
+  box.innerHTML = `
+    <div class="du-head">
+      <strong>${future ? '📅 Dijadwalkan untuk tanggal ini' : '📅 Akan Datang (7 hari)'}</strong>
+      <button type="button" class="btn btn-ghost btn-sm du-open" data-date="${from}">Buka Timeline →</button>
+    </div>
+    ${future ? '<p class="du-note">Task ini akan otomatis masuk ke Task Harian saat tanggalnya tiba.</p>' : ''}
+    ${items.length ? '' : '<div class="du-note">Belum ada task yang dijadwalkan untuk tanggal ini.</div>'}
+    ${Object.keys(byDate).map((d) => `
+      <div class="du-day">
+        ${future ? '' : `<button type="button" class="du-date" data-date="${d}">${escapeHTML(shortDate(d))}</button>`}
+        ${byDate[d].map((w) => `
+          <div class="du-item" data-id="${escapeHTML(w.id)}">
+            <span class="task-title">${escapeHTML(w.title)}</span>
+            <span class="du-who">${escapeHTML((userById(w.assignee) || { name: '' }).name)}</span>
+            ${canEditItem(w) ? '<button type="button" class="btn btn-ghost btn-sm du-edit">Edit</button>' : ''}
+          </div>`).join('')}
+      </div>`).join('')}`;
+  box.querySelectorAll('.du-open,.du-date').forEach((b) =>
+    b.addEventListener('click', () => {
+      tlDate = b.dataset.date;
+      switchTab('timeline');
+    })
+  );
+  box.querySelectorAll('.du-edit').forEach((b) =>
+    b.addEventListener('click', () => openWeeklyModal(appState.weeklyTasks.find((w) => w.id === b.closest('.du-item').dataset.id)))
+  );
 }
 
 function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
@@ -2449,7 +2497,7 @@ function openDailyModal(existing = null, forcedAssignee = null) {
       renderDailyTasks();
       renderWeeklyTasks();
       renderTimeline();
-      showToast(`Dijadwalkan untuk ${fmtUIDate(fd.get('date'))} — tersimpan di Task Mingguan`);
+      showToast(`Dijadwalkan untuk ${fmtUIDate(fd.get('date'))} — lihat di Timeline 📅`);
       return;
     }
     if (existing) {
@@ -2535,6 +2583,7 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
     syncToCloudIfConfigured();
     renderWeeklyTasks();
     renderTimeline();
+    renderDailyTasks();
     showToast(sched ? `Task dijadwalkan untuk ${fmtUIDate(sched)}` : 'Task mingguan disimpan');
   }, existing ? () => {
     appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== existing.id);

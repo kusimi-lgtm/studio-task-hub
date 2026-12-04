@@ -69,6 +69,8 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+**v22** — Logo baru: kotak centang (ganti logo bintang), termasuk ikon aplikasi di HP. Task Harian punya kotak "📅 Akan Datang (7 hari)" yang terhubung ke Timeline; memilih tanggal mendatang di Task Harian menampilkan task yang dijadwalkan untuk tanggal itu.
+
 **v21** — Tampilan bahasa Inggris (bawaan) dengan tombol 🌐 untuk ganti ke Bahasa Indonesia per perangkat; isi task & template laporan tetap Bahasa Indonesia. Halaman 📅 Timeline (lihat task hari lalu & yang akan datang, pilih tanggal). Task untuk tanggal mendatang masuk Task Mingguan dan otomatis pindah ke Task Harian saat harinya tiba. Buka Discord/WhatsApp otomatis dimatikan (kembali ke copy biasa).
 
 ### v20
