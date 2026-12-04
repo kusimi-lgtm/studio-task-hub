@@ -1320,6 +1320,7 @@ function renderDailySide() {
   const c = document.getElementById('side-challenge');
   if (document.activeElement !== n) n.value = notes.catatan || '';
   if (document.activeElement !== c) c.value = notes.challenge || '';
+  autoGrow(n); autoGrow(c);
 
   const card = document.getElementById('side-market-card');
   card.classList.toggle('hidden', guestMode ? false : !canAccessMarket());
@@ -1340,10 +1341,17 @@ function renderDailySide() {
     : '<div class="side-status">Belum ada market.</div>';
 }
 
+function autoGrow(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight + 2, 260) + 'px';
+}
+
 let sideNotesTimer = null;
 function onSideNotesInput() {
   const catatan = document.getElementById('side-notes').value;
   const challenge = document.getElementById('side-challenge').value;
+  autoGrow(document.getElementById('side-notes'));
+  autoGrow(document.getElementById('side-challenge'));
   appState.notesByDate[notesKey(selectedDate)] = { catatan, challenge };
   // samakan dengan kolom di jendela laporan
   document.getElementById('daily-notes-input').value = catatan;
@@ -1465,7 +1473,6 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
                      ${progressButtonHTML(task)}
                      ${tasks.length > 1 ? orderButtonsHTML() : ''}
                      <button class="btn btn-secondary btn-sm edit-daily-btn" type="button">Edit</button>
-                     <button class="btn btn-ghost btn-sm delete-daily-btn" type="button">Hapus</button>
                    </div>`
                 : ''
             }
@@ -1483,11 +1490,6 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
           card.querySelector('.progress-btn')?.addEventListener('click', () => openProgressModal(task, renderDailyTasks));
           wireOrderButtons(card, 'dailyTasks', task, renderDailyTasks);
           card.querySelector('.edit-daily-btn').addEventListener('click', () => openDailyModal(task));
-          card.querySelector('.delete-daily-btn').addEventListener('click', () => {
-            removeDailyTask(task);
-            renderDailyTasks();
-            showToast('Task harian dihapus');
-          });
         }
         grid.appendChild(card);
       });
@@ -1689,7 +1691,6 @@ function renderWeeklyTasks() {
                      <button class="btn btn-primary btn-sm push-today-btn" type="button">+ Ke Hari Ini</button>
                      ${tasks.length > 1 ? orderButtonsHTML() : ''}
                      <button class="btn btn-secondary btn-sm edit-weekly-btn" type="button">Edit</button>
-                     <button class="btn btn-ghost btn-sm delete-weekly-btn" type="button">Hapus</button>
                    </div>`
                 : ''
             }
@@ -1721,12 +1722,6 @@ function renderWeeklyTasks() {
           });
           wireOrderButtons(card, 'weeklyTasks', task, renderWeeklyTasks);
           card.querySelector('.edit-weekly-btn').addEventListener('click', () => openWeeklyModal(task));
-          card.querySelector('.delete-weekly-btn').addEventListener('click', () => {
-            appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== task.id);
-            syncToCloudIfConfigured();
-            renderWeeklyTasks();
-            showToast('Task mingguan dihapus');
-          });
         }
         grid.appendChild(card);
       });

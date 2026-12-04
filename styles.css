@@ -852,7 +852,11 @@ button, input, select, textarea {
 .task-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ==========================================================================
@@ -1732,4 +1736,28 @@ button, input, select, textarea {
   .side-mk-name { font-weight: 800; }
   .side-mk-nums { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
   #side-upcoming-slot .daily-upcoming { margin-top: 0; }
+}
+
+/* v27 — tombol aksi tidak meluber, scrollbar & kolom catatan mengikuti tema */
+:root { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+.task-card, .poker-item, .role-group-block { min-width: 0; }
+.task-card-meta { min-width: 0; }
+.order-btns { display: inline-flex; }
+.order-btns .btn { padding-left: 7px; padding-right: 7px; }
+.side-card .textarea {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+  line-height: 1.5;
+}
+.side-card .textarea:focus { background-color: var(--bg-surface); }
+.side-card .textarea::placeholder { color: var(--text-secondary); opacity: 0.7; }
+
+@media (min-width: 768px) {
+  #daily-tasks-viewport:has(> .role-group-block + .role-group-block) .task-card-meta .task-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: nowrap; }
+  #daily-tasks-viewport:has(> .role-group-block + .role-group-block) .task-card-meta .task-actions .btn { padding-left: 10px; padding-right: 10px; }
 }
