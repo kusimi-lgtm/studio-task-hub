@@ -3,7 +3,7 @@
    pakai salinan tersimpan kalau sedang offline. */
 const CACHE = 'studio-task-hub-v23';
 const CORE = [
-  './', './index.html', './styles.css?v=21', './config.js?v=21', './i18n.js?v=21', './app.js?v=21', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=23', './config.js?v=23', './i18n.js?v=23', './app.js?v=23', './manifest.webmanifest',
   './icons/icon-192.png?v=22', './icons/icon-512.png?v=22',
 ];
 
