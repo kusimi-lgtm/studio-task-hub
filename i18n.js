@@ -339,6 +339,8 @@
     'Isi →': 'Fill in →',
     '🛒 new order · earn hari ini / bulan ini': '🛒 new orders · earn today / this month',
     'Belum ada market.': 'No markets yet.',
+    'Tahan & geser untuk mengubah urutan': 'Hold & drag to reorder',
+    'Ubah urutan task': 'Reorder task',
     'Variabel:': 'Variables:',
     'Task rutin pagi koordinator.': 'Coordinator morning routine task.',
     'Task rutin harian admin.': 'Admin daily routine task.',

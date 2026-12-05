@@ -69,6 +69,12 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v29
+- Urutan task kini digeser lewat handle titik ⋮⋮ (tahan lalu seret, sentuh & mouse), kartu lain bergeser halus; panah ↑↓ dihapus. Keyboard: fokus handle + ↑/↓.
+- HP: tampilan tetap di kartu orang yang sedang dilihat setelah mengubah urutan, centang, atau sinkron (tidak lompat ke task sendiri).
+- Semua kolom teks: `* ` / `- ` dan `1. ` lanjut otomatis saat Enter, Enter di poin kosong keluar dari daftar (seperti Discord).
+- Animasi lebih halus: pindah halaman, kartu, modal, toast, drawer, denyut saat task dicentang; mengikuti `prefers-reduced-motion`.
+
 **v28** — Menu geser (Timeline, Pengaturan, dll.) sekarang muncul dari sisi kanan, searah dengan tombol menu di pojok kanan atas.
 
 **v27** — Tombol aksi kartu task tidak lagi meluber di kolom tim; tombol Hapus dipindah ke dalam jendela Edit. Kolom Catatan/Challenge di panel kanan tumbuh otomatis, scrollbar mengikuti tema gelap.

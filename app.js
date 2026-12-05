@@ -1033,15 +1033,160 @@ function moveTask(collection, task, dir) {
   syncToCloudIfConfigured();
 }
 
+let dragActive = false;
+let dragPendingRender = null;
+
 function orderButtonsHTML() {
-  return `<span class="order-btns"><button type="button" class="btn btn-ghost btn-sm move-up-btn" title="Naikkan prioritas">↑</button><button type="button" class="btn btn-ghost btn-sm move-down-btn" title="Turunkan prioritas">↓</button></span>`;
+  return `<button type="button" class="drag-handle" title="Tahan & geser untuk mengubah urutan" aria-label="Ubah urutan task"><svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>`;
 }
 
+/** Simpan urutan baru: task yang tampil menempati "slot" urutan yang sama, task tersembunyi (filter) tidak bergeser */
+function applyVisibleOrder(collection, task, visibleIds) {
+  const siblings = byOrder(
+    appState[collection].filter(
+      (t) => !t.removed && t.assignee === task.assignee && (collection !== 'dailyTasks' || t.date === task.date)
+    )
+  );
+  const set = new Set(visibleIds);
+  const slots = siblings.map((t, i) => (set.has(t.id) ? i : -1)).filter((i) => i >= 0);
+  const ordered = visibleIds.map((id) => siblings.find((t) => t.id === id)).filter(Boolean);
+  slots.forEach((slot, k) => { if (ordered[k]) siblings[slot] = ordered[k]; });
+  siblings.forEach((t, i) => { if (t.order !== i + 1) t.order = i + 1; });
+  syncToCloudIfConfigured();
+}
+
+/** Geser pakai handle ⋮⋮ (sentuh & mouse). Item lain bergeser halus (FLIP). */
 function wireOrderButtons(el, collection, task, rerender) {
-  const up = el.querySelector('.move-up-btn');
-  const down = el.querySelector('.move-down-btn');
-  if (up) up.addEventListener('click', (e) => { e.preventDefault(); moveTask(collection, task, -1); rerender(); });
-  if (down) down.addEventListener('click', (e) => { e.preventDefault(); moveTask(collection, task, 1); rerender(); });
+  el.dataset.taskId = task.id;
+  el.dataset.dragItem = '1';
+  const handle = el.querySelector('.drag-handle');
+  if (!handle) return;
+
+  handle.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    moveTask(collection, task, e.key === 'ArrowUp' ? -1 : 1);
+    rerender();
+  });
+
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const container = el.parentElement;
+    const items = () => [...container.children].filter((c) => c.dataset.dragItem === '1' && c !== el);
+    const ty = new WeakMap();
+    const startRect = el.getBoundingClientRect();
+    const grabY = e.clientY - startRect.top;
+    const grabX = e.clientX - startRect.left;
+    let lastX = e.clientX, lastY = e.clientY, raf = null, moved = false;
+
+    dragActive = true;
+    el.classList.add('dragging');
+    container.classList.add('is-sorting');
+    el.style.transition = 'none';
+    el.style.zIndex = '30';
+    ty.set(el, 0);
+
+    const naturalTop = (node) => node.getBoundingClientRect().top - (ty.get(node) || 0);
+
+    const place = () => {
+      // posisi alami elemen (tanpa transform) lalu ikuti pointer
+      el.style.transform = 'none';
+      const nat = el.getBoundingClientRect();
+      const dy = lastY - grabY - nat.top;
+      const dx = lastX - grabX - nat.left;
+      ty.set(el, dy);
+      el.style.transform = `translate(${dx * 0.15}px, ${dy}px) scale(1.02)`;
+    };
+
+    const naturalLeft = (node) => node.getBoundingClientRect().left;
+    const reorder = () => {
+      const cx = lastX - grabX + startRect.width / 2;
+      const cy = lastY - grabY + startRect.height / 2;
+      const others = items();
+      if (!others.length) return;
+      // sisipkan sebelum kartu pertama yang "masih di depan" posisi pusat kartu yang diseret (atas→bawah, kiri→kanan)
+      let wanted = null;
+      const multiCol = others.some((o) => Math.abs(o.getBoundingClientRect().left - startRect.left) > 20);
+      for (const o of others) {
+        const r = o.getBoundingClientRect();
+        const oCy = naturalTop(o) + r.height / 2, oCx = r.left + r.width / 2;
+        const sameRow = multiCol && Math.abs(cy - oCy) < r.height / 2;
+        if (sameRow ? cx < oCx : cy < oCy) { wanted = o; break; }
+      }
+      const kidsNow = [...container.children].filter((c) => c.dataset.dragItem === '1');
+      const nextItem = kidsNow[kidsNow.indexOf(el) + 1] || null;
+      if (wanted === nextItem) return;
+      // FLIP
+      const first = new Map(others.map((o) => { const r = o.getBoundingClientRect(); return [o, [r.left, r.top]]; }));
+      if (wanted) container.insertBefore(el, wanted); else others[others.length - 1].after(el);
+      others.forEach((o) => {
+        o.style.transition = 'none';
+        o.style.transform = 'none';
+        ty.set(o, 0);
+      });
+      others.forEach((o) => {
+        const r = o.getBoundingClientRect();
+        const dx = first.get(o)[0] - r.left, delta = first.get(o)[1] - r.top;
+        if (Math.abs(delta) < 1 && Math.abs(dx) < 1) return;
+        o.style.transform = `translate(${dx}px, ${delta}px)`;
+        ty.set(o, delta || 0.001);
+      });
+      void container.offsetHeight;
+      others.forEach((o) => {
+        if (!ty.get(o)) return;
+        o.style.transition = 'transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)';
+        o.style.transform = 'none';
+        ty.set(o, 0);
+      });
+      moved = true;
+    };
+
+    const frame = () => {
+      raf = null;
+      // gulir otomatis di dekat tepi layar
+      if (lastY < 80) window.scrollBy(0, -14);
+      else if (lastY > window.innerHeight - 80) window.scrollBy(0, 14);
+      reorder();
+      place();
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    const pid = e.pointerId;
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      ev.preventDefault();
+      lastX = ev.clientX; lastY = ev.clientY;
+    };
+    const finish = (ev) => {
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== pid) return;
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', finish);
+      document.removeEventListener('pointercancel', finish);
+      if (raf) cancelAnimationFrame(raf);
+      // animasi "mendarat" ke slot
+      el.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease';
+      el.style.transform = 'none';
+      setTimeout(() => {
+        el.classList.remove('dragging');
+        container.classList.remove('is-sorting');
+        el.style.transition = '';
+        el.style.zIndex = '';
+        el.style.transform = '';
+        items().forEach((o) => { o.style.transition = ''; o.style.transform = ''; });
+      }, 210);
+      dragActive = false;
+      if (dragPendingRender) { const fn = dragPendingRender; dragPendingRender = null; setTimeout(fn, 260); }
+      if (moved) {
+        const ids = [...container.children].filter((c) => c.dataset.dragItem === '1').map((c) => c.dataset.taskId);
+        applyVisibleOrder(collection, task, ids);
+      }
+    };
+    document.addEventListener('pointermove', onMove, { passive: false });
+    document.addEventListener('pointerup', finish);
+    document.addEventListener('pointercancel', finish);
+  });
 }
 
 function belongsTo(item, person) {
@@ -1162,7 +1307,13 @@ function openDrawer() {
 }
 
 function closeDrawer() {
-  document.getElementById('drawer-backdrop').classList.add('hidden');
+  const bd = document.getElementById('drawer-backdrop');
+  if (bd.classList.contains('hidden') || bd.classList.contains('closing')) return;
+  bd.classList.add('closing');
+  setTimeout(() => {
+    bd.classList.add('hidden');
+    bd.classList.remove('closing');
+  }, 170);
 }
 
 function switchTab(tabName) {
@@ -1186,6 +1337,7 @@ function showToast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.remove('hidden');
+  el.classList.remove('toast-in'); void el.offsetWidth; el.classList.add('toast-in');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
 }
@@ -1262,7 +1414,19 @@ function renderRoleFilterPills(containerId, activeFilter, onSelect) {
   });
 }
 
+let pulseTaskId = null;
+function pulseAfterRender() {
+  if (!pulseTaskId) return;
+  const id = pulseTaskId;
+  pulseTaskId = null;
+  document.querySelectorAll(`[data-task-id="${CSS.escape(id)}"]`).forEach((el) => {
+    el.classList.add('pulse');
+    setTimeout(() => el.classList.remove('pulse'), 600);
+  });
+}
+
 function renderDailyTasks() {
+  if (dragActive) { dragPendingRender = renderDailyTasks; return; }
   renderRoleFilterPills('daily-role-filters', dailyRoleFilter, (key) => {
     dailyRoleFilter = key;
     renderDailyTasks();
@@ -1482,6 +1646,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
         const checkbox = card.querySelector('.task-checkbox');
         checkbox.addEventListener('change', () => {
           task.done = checkbox.checked;
+          pulseTaskId = task.id; requestAnimationFrame(pulseAfterRender);
           syncToCloudIfConfigured();
           renderDailyTasks();
         });
@@ -1507,6 +1672,45 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
   }
 }
 
+/* ---------- Daftar otomatis ala Discord: "* poin", "- poin", "1. poin" lanjut ke baris berikutnya ---------- */
+const LIST_RE = /^(\s*)(?:([*\-•])|(\d{1,3})([.)]))\s(.*)$/;
+
+function continueListOnEnter(ta) {
+  if (ta.selectionStart !== ta.selectionEnd) return false;
+  const pos = ta.selectionStart;
+  const text = ta.value;
+  const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+  const before = text.slice(lineStart, pos);
+  const m = LIST_RE.exec(before);
+  if (!m) return false;
+  const [, indent, bullet, num, sep, content] = m;
+  if (!content.trim()) {
+    // Enter di poin kosong = keluar dari daftar (hapus penanda)
+    ta.setRangeText('', lineStart, pos, 'end');
+  } else {
+    const next = bullet ? `${indent}${bullet} ` : `${indent}${Number(num) + 1}${sep} `;
+    ta.setRangeText('\n' + next, pos, pos, 'end');
+  }
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+  const ta = e.target;
+  if (!ta || ta.tagName !== 'TEXTAREA' || ta.readOnly || ta.disabled) return;
+  if (continueListOnEnter(ta)) e.preventDefault();
+});
+// Keyboard HP (Android) sering tidak mengirim keydown Enter yang jelas → tangani lewat beforeinput
+document.addEventListener('beforeinput', (e) => {
+  if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+  const ta = e.target;
+  if (!ta || ta.tagName !== 'TEXTAREA' || ta.readOnly || ta.disabled) return;
+  if (continueListOnEnter(ta)) e.preventDefault();
+});
+
+let pokerFocusId = null;
+
 function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
   viewport.innerHTML = '';
 
@@ -1516,6 +1720,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
   const carousel = document.createElement('div');
   carousel.className = `poker-carousel ${rolesToShow.length === 1 ? 'single-card' : ''}`;
 
+  let restoring = true; // jangan timpa pilihan kartu saat posisi dipulihkan
   if (rolesToShow.length > 1) {
     const navBar = document.createElement('div');
     navBar.className = 'poker-nav-bar';
@@ -1536,6 +1741,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
       const cards = [...carousel.querySelectorAll('.poker-card')];
       const i = pokerIndex(carousel, cards);
       const p = rolesToShow[i];
+      if (p && !restoring) pokerFocusId = p.id;
       navBar.querySelector('.poker-indicator').textContent = p ? `${p.name} · ${i + 1}/${cards.length}` : '';
       navBar.querySelector('.poker-prev').disabled = i <= 0;
       navBar.querySelector('.poker-next').disabled = i >= cards.length - 1;
@@ -1593,6 +1799,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
         const cb = row.querySelector('.task-checkbox');
         cb.addEventListener('change', () => {
           task.done = cb.checked;
+          pulseTaskId = task.id; requestAnimationFrame(pulseAfterRender);
           syncToCloudIfConfigured();
           renderDailyTasks();
         });
@@ -1615,6 +1822,19 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
 
   wrapper.appendChild(carousel);
   viewport.appendChild(wrapper);
+
+  // Setelah render ulang (urut task, sinkron, centang) tetap di kartu orang yang sedang dilihat
+  const keepIdx = pokerFocusId ? rolesToShow.findIndex((p) => p.id === pokerFocusId) : -1;
+  if (keepIdx > 0) {
+    const target = carousel.querySelectorAll('.poker-card')[keepIdx];
+    if (target) {
+      const prev = carousel.style.scrollBehavior;
+      carousel.style.scrollBehavior = 'auto';
+      carousel.scrollLeft = target.offsetLeft - carousel.offsetLeft - (carousel.clientWidth - target.clientWidth) / 2;
+      carousel.style.scrollBehavior = prev;
+    }
+  }
+  setTimeout(() => { restoring = false; }, 120);
 }
 
 /** Kartu mana yang paling dekat ke tengah carousel */
@@ -1631,6 +1851,7 @@ function pokerIndex(carousel, cards) {
 }
 
 function renderWeeklyTasks() {
+  if (dragActive) { dragPendingRender = renderWeeklyTasks; return; }
   renderRoleFilterPills('weekly-role-filters', weeklyRoleFilter, (key) => {
     weeklyRoleFilter = key;
     renderWeeklyTasks();
@@ -1700,6 +1921,7 @@ function renderWeeklyTasks() {
         const checkbox = card.querySelector('.task-checkbox');
         checkbox.addEventListener('change', () => {
           task.done = checkbox.checked;
+          pulseTaskId = task.id; requestAnimationFrame(pulseAfterRender);
           syncToCloudIfConfigured();
           renderWeeklyTasks();
         });

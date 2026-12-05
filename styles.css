@@ -1773,3 +1773,69 @@ button, input, select, textarea {
   from { transform: translateX(100%); opacity: 0.6; }
   to { transform: translateX(0); opacity: 1; }
 }
+
+/* ==========================================================================
+   v29 — handle geser urutan & animasi halus
+   ========================================================================== */
+.drag-handle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 34px; padding: 0; margin: 0 2px;
+  border: none; border-radius: 10px; background: transparent;
+  color: var(--text-secondary); cursor: grab;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.drag-handle svg { fill: currentColor; pointer-events: none; }
+.drag-handle:hover, .drag-handle:focus-visible { background-color: var(--accent-primary-soft); color: var(--text-primary); outline: none; }
+.drag-handle:active { cursor: grabbing; }
+
+.task-card.dragging, .poker-item.dragging {
+  position: relative;
+  box-shadow: 0 14px 34px rgba(10, 8, 25, 0.38);
+  opacity: 0.97;
+  cursor: grabbing;
+}
+.is-sorting { -webkit-user-select: none; user-select: none; }
+.is-sorting [data-drag-item="1"]:not(.dragging) { will-change: transform; }
+
+/* Animasi */
+@keyframes tab-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.tab-panel:not(.hidden) { animation: tab-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
+.modal-box { animation: pop-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.modal-backdrop:not(.hidden), .drawer-backdrop:not(.hidden) { animation: fade-in 0.2s ease both; }
+.popover-card:not(.hidden) { animation: fade-in 0.2s ease both; }
+
+.drawer-backdrop.closing { animation: fade-out 0.17s ease both; }
+.drawer-backdrop.closing .drawer-panel { animation: drawer-out-right 0.17s ease-in both; }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes drawer-out-right { from { transform: none; } to { transform: translateX(100%); } }
+
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.toast.toast-in { animation: toast-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(120, 200, 140, 0.55); transform: scale(1.015); } 100% { box-shadow: 0 0 0 14px rgba(120, 200, 140, 0); transform: none; } }
+.task-card.pulse, .poker-item.pulse { animation: pulse-ring 0.55s ease-out; }
+
+.task-card, .poker-item, .tl-item, .side-mk, .du-item {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.25s ease, background-color 0.25s ease, opacity 0.25s ease;
+}
+@media (hover: hover) {
+  .task-card:hover, .poker-item:hover { transform: translateY(-1px); }
+  .task-card.dragging:hover, .poker-item.dragging:hover { transform: none; }
+}
+.task-checkbox { transition: transform 0.15s ease; }
+.task-checkbox:active { transform: scale(0.88); }
+.btn { transition: transform 0.14s ease, background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, border-color 0.18s ease; }
+.btn:hover:not(:disabled) { transform: none; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.side-item, .drawer-item { transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease; }
+
+.poker-carousel { scroll-behavior: smooth; }
+.badge { transition: background-color 0.25s ease, color 0.25s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
