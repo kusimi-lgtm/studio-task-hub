@@ -1839,3 +1839,58 @@ button, input, select, textarea {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ==========================================================================
+   v30 — Target → KPI → Task, Weekly rangkuman
+   ========================================================================== */
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tk-list { display: flex; flex-direction: column; gap: 16px; }
+.tk-target {
+  background: var(--bg-surface); border: 1px solid var(--border-color);
+  border-left: 5px solid var(--kst, var(--border-color));
+  border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.tk-loose { --kst: var(--text-muted); }
+.tk-target-head, .kpi-row-head { display: flex; align-items: flex-start; gap: 10px; }
+.tk-target-title { font-weight: 800; font-size: 1.02rem; }
+.tk-desc { font-size: 0.82rem; color: var(--text-secondary); margin-top: 4px; }
+.tk-progress { display: flex; flex-direction: column; gap: 6px; }
+.tk-money, .tk-kpisum { font-size: 0.85rem; color: var(--text-secondary); }
+.tk-kpis { display: flex; flex-direction: column; gap: 10px; }
+.kpi-row-main { flex: 1; min-width: 0; }
+.kpi-row-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px; align-items: center; }
+.kpi-row-title { font-weight: 700; font-size: 0.95rem; }
+.kpi-mark { font-size: 1.25rem; line-height: 1.2; }
+.kpi-row-count { text-align: right; font-weight: 800; font-size: 1.05rem; white-space: nowrap; }
+.kpi-row-count small { display: block; font-size: 0.66rem; font-weight: 600; color: var(--text-muted); }
+.chip-cat, .chip-market { padding: 1px 9px; border-radius: 999px; background: var(--bg-surface-alt); font-weight: 700; }
+.kst-label { font-weight: 800; }
+.kpi-row {
+  border: 1px solid var(--border-color); border-left: 4px solid var(--kst, var(--border-color));
+  border-radius: var(--radius-md); padding: 12px; background: var(--bg-surface-alt);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.kpi-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.kst-ok { --kst: #3fb37f; } .kst-late { --kst: #e6b422; } .kst-bad { --kst: #e5534b; } .kst-run { --kst: #6c8cff; } .kst-empty { --kst: #9aa3b5; }
+.kl-ok { color: #3fb37f; } .kl-late { color: #d9a400; } .kl-bad { color: #e5534b; } .kl-run { color: #6c8cff; }
+.kst-ok > .progress-track > .progress-fill, .kst-ok > .tk-progress .progress-fill { background-color: #3fb37f; }
+.kst-late > .progress-track > .progress-fill, .kst-late > .tk-progress .progress-fill { background-color: #e6b422; }
+.kst-bad > .progress-track > .progress-fill, .kst-bad > .tk-progress .progress-fill { background-color: #e5534b; }
+.kst-run > .progress-track > .progress-fill { background-color: #6c8cff; }
+.kpi-tasks { display: flex; flex-direction: column; gap: 4px; }
+.kt-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--bg-surface); font-size: 0.85rem; flex-wrap: wrap; }
+.kt-item.is-done .kt-title { text-decoration: line-through; opacity: 0.6; }
+.kt-check { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 150px; cursor: pointer; }
+.kt-who { font-weight: 700; color: var(--text-secondary); font-size: 0.78rem; }
+.kt-date { font-size: 0.76rem; color: var(--text-secondary); }
+.kt-nodate { color: var(--text-muted); }
+.kt-empty { font-size: 0.8rem; color: var(--text-muted); padding: 6px 2px; }
+.kt-mark { width: 1.3em; text-align: center; }
+.week-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.week-label { font-weight: 800; }
+.wk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.wk-stat { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; }
+.wk-stat strong { font-size: 1.3rem; }
+.wk-stat span { font-size: 0.74rem; color: var(--text-secondary); }
+#weekly-tasks-viewport { display: flex; flex-direction: column; gap: 12px; }

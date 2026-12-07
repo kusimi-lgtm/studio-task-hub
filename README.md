@@ -69,6 +69,15 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v30 — Target → KPI → Task
+- **Alur baru:** Koordinator membuat **Target** (kategori Produksi / Marketing / Finansial / SDM, per market, atau target Pemasukan $) → **KPI** (PIC + deadline, bisa dibuat dari dalam Target atau langsung lalu dihubungkan) → **Task** (dibuat dari KPI, boleh dilempar ke Admin/Ilustrator, boleh diberi tanggal → muncul di Task Harian).
+- **Progres otomatis**, tidak diketik: KPI selesai bila semua task tercentang; KPI selesai menambah progres Target; target Pemasukan terisi dari Laporan Market.
+- **Status KPI:** ✅ selesai tepat waktu / lebih cepat, ⏳ selesai terlambat, ❌ lewat deadline & belum selesai (atau ada task dijadwalkan setelah deadline), 🔄 berjalan.
+- **Halaman Weekly** kini rangkuman KPI per minggu (navigasi minggu, ringkasan angka, filter market). Task lama tanpa KPI tetap ada dan bisa dihubungkan lewat Edit.
+- **Market:** filter per market di Target & KPI, tombol "+ Market" untuk market baru.
+- **Hak akses:** Koordinator melihat semua; Admin melihat KPI miliknya + KPI Produksi; Ilustrator hanya KPI miliknya / yang berisi task untuknya. Target, KPI, dan market hanya diatur Koordinator; PIC mengatur task di KPI-nya.
+- KPI lama (angka manual) dihapus. **Wajib deploy ulang Apps Script (`Code.gs` v19)** agar koleksi `targets` dan izin baru aktif.
+
 ### v29
 - Urutan task kini digeser lewat handle titik ⋮⋮ (tahan lalu seret, sentuh & mouse), kartu lain bergeser halus; panah ↑↓ dihapus. Keyboard: fokus handle + ↑/↓.
 - HP: tampilan tetap di kartu orang yang sedang dilihat setelah mengubah urutan, centang, atau sinkron (tidak lompat ke task sendiri).

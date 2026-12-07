@@ -29,7 +29,7 @@ const SHEET_NAMES = {
 // Satu sel Google Sheets maksimal 50.000 karakter, jadi data dipecah per baris.
 const CHUNK_SIZE = 40000;
 
-const ARRAY_COLLECTIONS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
 const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 /* ------------------------------------------------------------------------ */
@@ -87,13 +87,40 @@ function writeReadableViews(ss, state) {
   daily.clearContents();
   daily.getRange(1, 1, dailyRows.length, dailyHeaders.length).setValues(dailyRows);
 
-  const kpiHeaders = ['ID', 'Role', 'Target KPI', 'Saat Ini', 'Target', 'Satuan', 'Bulan'];
+  const kpiHeaders = ['ID', 'Target', 'KPI', 'Kategori', 'Market', 'PIC', 'Deadline', 'Task Selesai', 'Total Task'];
   const kpi = getOrCreateSheet(ss, SHEET_NAMES.KPI_LOG, kpiHeaders);
   const kpiRows = [kpiHeaders].concat(
-    (state.kpis || []).map((k) => [k.id, k.role, k.title, k.current, k.target, k.unit, k.month])
+    (state.kpis || []).map((k) => {
+      const tg = (state.targets || []).find((t) => t.id === k.targetId);
+      const mk = (state.markets || []).find((m) => m.id === k.marketId);
+      const tasks = kpiTasksOf(state, k.id);
+      return [k.id, tg ? tg.title : '', k.title, k.category || '', mk ? mk.name : 'Umum', k.pic || '', k.deadline || '', tasks.filter((t) => t.done).length, tasks.length];
+    })
   );
   kpi.clearContents();
   kpi.getRange(1, 1, kpiRows.length, kpiHeaders.length).setValues(kpiRows);
+}
+
+/** Task milik sebuah KPI (task KPI + task harian yang dihubungkan langsung, bukan salinan terjadwal) */
+function kpiTasksOf(state, kpiId) {
+  const w = (state.weeklyTasks || []).filter((t) => t.kpiId === kpiId && !t.removed);
+  const d = (state.dailyTasks || []).filter((t) => t.kpiId === kpiId && !t.kpiTaskId && !t.removed);
+  return w.concat(d);
+}
+
+/** Siapa boleh melihat KPI ini: Koordinator semua; PIC; Admin untuk kategori Produksi; penerima task di dalamnya */
+function kpiVisibleTo(state, user, k) {
+  if (!k) return false;
+  if (user.role === 'koordinator') return true;
+  if (k.pic === user.id) return true;
+  if (user.role === 'admin' && k.category === 'produksi') return true;
+  return kpiTasksOf(state, k.id).some((t) => t.assignee === user.id);
+}
+
+function targetVisibleTo(state, user, tg) {
+  if (user.role === 'koordinator') return true;
+  if (user.role === 'admin' && tg.category === 'produksi') return true;
+  return (state.kpis || []).some((k) => k.targetId === tg.id && kpiVisibleTo(state, user, k));
 }
 
 /** Sesuaikan data versi lama: market per tanggal → per tanggal+market, pemilik market */
@@ -111,6 +138,16 @@ function migrateState(state) {
     changed = true;
   });
   state.marketByDate = mbd;
+  if (!Array.isArray(state.targets)) {
+    state.targets = [];
+    changed = true;
+  }
+  // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
+  const kept = (state.kpis || []).filter((k) => k && k.v === 2);
+  if (kept.length !== (state.kpis || []).length) {
+    state.kpis = kept;
+    changed = true;
+  }
   // Task, KPI & rutin lama (per role) → per orang
   ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates'].forEach((coll) => {
     (state[coll] || []).forEach((it) => {
@@ -199,9 +236,19 @@ function canWrite(state, user, change) {
     it.assignee === user.id || (user.role === 'admin' && effRole(state, it) === 'ilustrator');
 
   switch (coll) {
-    case 'dailyTasks':
-    case 'weeklyTasks':
-    case 'kpis': {
+    case 'targets':
+    case 'kpis':
+      return false; // Target & KPI hanya diatur Koordinator
+    case 'weeklyTasks': {
+      // PIC sebuah KPI boleh membuat / mengatur task di KPI-nya (termasuk melempar ke Admin / Ilustrator)
+      const items = [before, after].filter(Boolean);
+      const picAllowed = (it) => {
+        const kpi = it.kpiId ? (state.kpis || []).find((k) => k.id === it.kpiId) : null;
+        return !!kpi && kpi.pic === user.id && effRole(state, it) !== 'koordinator';
+      };
+      return items.length > 0 && items.every((it) => itemAllowed(it) || picAllowed(it));
+    }
+    case 'dailyTasks': {
       const items = [before, after].filter(Boolean);
       return items.length > 0 && items.every(itemAllowed);
     }
@@ -257,9 +304,16 @@ function filterStateForUser(state, user) {
     if (!isKoor) templates[k] = state.discordTemplates[k];
   });
   const copy = JSON.parse(JSON.stringify(state));
-  copy.kpis = (state.kpis || []).filter(notKoor);
-  copy.weeklyTasks = (state.weeklyTasks || []).filter(notKoor);
-  copy.dailyTasks = (state.dailyTasks || []).filter(notKoor);
+  const visibleKpi = {};
+  copy.kpis = (state.kpis || []).filter((k) => {
+    const ok = kpiVisibleTo(state, user, k);
+    if (ok) visibleKpi[k.id] = true;
+    return ok;
+  });
+  copy.targets = (state.targets || []).filter((tg) => targetVisibleTo(state, user, tg));
+  // Task yang berada di KPI yang boleh dilihat ikut dikirim (supaya progres KPI akurat)
+  copy.weeklyTasks = (state.weeklyTasks || []).filter((t) => notKoor(t) || (t.kpiId && visibleKpi[t.kpiId]));
+  copy.dailyTasks = (state.dailyTasks || []).filter((t) => notKoor(t) || (t.kpiId && visibleKpi[t.kpiId] && !t.kpiTaskId));
   copy.routineTemplates = (state.routineTemplates || []).filter(notKoor);
   copy.notesByDate = notes;
   copy.discordTemplates = templates;

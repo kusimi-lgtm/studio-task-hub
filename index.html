@@ -7,14 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=29" />
-  <link rel="manifest" href="manifest.webmanifest?v=29" />
+  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="manifest" href="manifest.webmanifest?v=30" />
   <meta name="theme-color" content="#f4c892" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Task Hub" />
-  <link rel="icon" type="image/png" href="icons/icon-192.png?v=29" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=29" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png?v=30" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=30" />
 </head>
 <body>
 
@@ -116,7 +116,7 @@
       <nav id="side-nav" class="side-nav" aria-label="Menu">
         <button class="side-item active" data-tab="daily" type="button">📌 Task Harian</button>
         <button class="side-item" data-tab="timeline" type="button">📅 Timeline</button>
-        <button class="side-item" data-tab="weekly" type="button">🗓️ Task Mingguan</button>
+        <button class="side-item" data-tab="weekly" type="button">🗓️ Weekly</button>
         <button class="side-item" data-tab="kpi" type="button">🎯 Target & KPI</button>
         <button class="side-item" data-tab="market" id="side-market-btn" type="button">📊 Laporan Market</button>
         <button class="side-item" data-tab="routine" type="button">⚙️ Pengaturan</button>
@@ -243,22 +243,28 @@
           <div id="tl-upcoming"></div>
         </section>
 
-        <!-- TAB 2: WEEKLY TASKS -->
+        <!-- TAB 2: WEEKLY (rangkuman KPI per minggu) -->
         <section id="tab-weekly" class="tab-panel hidden">
           <div class="section-header">
             <div>
-              <h2 class="section-title">Task Mingguan</h2>
-              <p class="section-subtitle">Pecahan dari Target & KPI — klik "+ Ke Hari Ini" untuk masukkan ke Task Harian. Task yang diberi tanggal otomatis pindah ke Task Harian saat harinya tiba.</p>
+              <h2 class="section-title">Weekly</h2>
+              <p class="section-subtitle">Rangkuman KPI dan task untuk satu minggu: deadline yang jatuh minggu ini, task terjadwal, dan apa yang sudah selesai.</p>
             </div>
-            <button id="add-weekly-btn" class="btn btn-primary btn-sm" type="button">+ Tambah Mingguan</button>
+            <button id="add-weekly-btn" class="btn btn-primary btn-sm" type="button">+ Tambah Task</button>
           </div>
 
           <div class="filter-bar">
+            <div class="week-nav">
+              <button id="wk-prev" class="btn btn-secondary btn-sm" type="button" aria-label="Minggu sebelumnya">◀</button>
+              <button id="wk-label" class="btn btn-ghost btn-sm week-label" type="button" title="Kembali ke minggu ini"></button>
+              <button id="wk-next" class="btn btn-secondary btn-sm" type="button" aria-label="Minggu berikutnya">▶</button>
+            </div>
             <div class="filter-row">
-              <div class="filter-pills" id="weekly-role-filters"></div>
+              <div class="filter-pills" id="wk-market-filters"></div>
             </div>
           </div>
 
+          <div id="weekly-stats" class="wk-stats"></div>
           <div id="weekly-tasks-viewport"></div>
         </section>
 
@@ -266,13 +272,22 @@
         <section id="tab-kpi" class="tab-panel hidden">
           <div class="section-header">
             <div>
-              <h2 class="section-title">Target & KPI Bulanan</h2>
-              <p class="section-subtitle">Klik "+ Buat Task" di kartu KPI untuk langsung membuat task terkait</p>
+              <h2 class="section-title">Target & KPI</h2>
+              <p class="section-subtitle">Target → KPI → Task. Progres terisi otomatis dari task yang dicentang di Task Harian atau Timeline.</p>
             </div>
-            <button id="add-kpi-btn" class="btn btn-primary btn-sm hidden" type="button">+ Tambah KPI</button>
+            <div class="header-actions">
+              <button id="add-target-btn" class="btn btn-primary btn-sm hidden" type="button">+ Target</button>
+              <button id="add-kpi-btn" class="btn btn-primary btn-sm hidden" type="button">+ KPI</button>
+              <button id="add-market-quick-btn" class="btn btn-secondary btn-sm hidden" type="button">+ Market</button>
+            </div>
           </div>
 
-          <div id="kpi-cards-container" class="kpi-grid"></div>
+          <div class="filter-bar">
+            <div class="filter-row"><div class="filter-pills" id="kpi-market-filters"></div></div>
+            <div class="filter-row"><div class="filter-pills" id="kpi-cat-filters"></div></div>
+          </div>
+
+          <div id="kpi-cards-container" class="tk-list"></div>
         </section>
 
         <!-- TAB 4: MARKET -->
@@ -443,7 +458,7 @@
         <nav class="drawer-nav">
           <button class="drawer-item active" data-tab="daily">📌 Task Harian</button>
           <button class="drawer-item" data-tab="timeline">📅 Timeline</button>
-          <button class="drawer-item" data-tab="weekly">🗓️ Task Mingguan</button>
+          <button class="drawer-item" data-tab="weekly">🗓️ Weekly</button>
           <button class="drawer-item" data-tab="kpi">🎯 Target & KPI</button>
           <button class="drawer-item" data-tab="market" id="drawer-market-btn">📊 Laporan Market</button>
           <button class="drawer-item" data-tab="routine">⚙️ Pengaturan</button>
@@ -595,8 +610,8 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=29"></script>
-  <script src="i18n.js?v=29"></script>
-  <script src="app.js?v=29"></script>
+  <script src="config.js?v=30"></script>
+  <script src="i18n.js?v=30"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>

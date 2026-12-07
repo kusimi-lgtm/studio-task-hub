@@ -202,52 +202,15 @@ async function createDefaultState() {
       { id: 'kelvin', name: 'Kelvin', role: 'admin', passwordHash: kelvinHash },
       { id: 'irgi', name: 'Irgi', role: 'ilustrator', passwordHash: irgiHash },
     ],
-    kpis: [
-      {
-        id: 'kpi_studio_1',
-        title: 'Penyelesaian Proyek Klien Bulanan',
-        role: 'studio',
-        target: 12,
-        current: 5,
-        unit: 'proyek',
-        month: today.slice(0, 7),
-      },
-      {
-        id: 'kpi_admin_1',
-        title: 'Respon Chat Klien & Update Market',
-        role: 'admin',
-        target: 30,
-        current: 14,
-        unit: 'laporan',
-        month: today.slice(0, 7),
-      },
-      {
-        id: 'kpi_ilustrator_1',
-        title: 'Final Artwork & Revisi Ilustrasi',
-        role: 'ilustrator',
-        target: 20,
-        current: 8,
-        unit: 'artwork',
-        month: today.slice(0, 7),
-      },
-      {
-        id: 'kpi_koor_1',
-        title: 'Review Kualitas & Briefing Mingguan Tim',
-        role: 'koordinator',
-        target: 4,
-        current: 2,
-        unit: 'sesi',
-        month: today.slice(0, 7),
-      },
-    ],
+    targets: [],
+    kpis: [],
     weeklyTasks: [
       {
         id: 'wk_1',
         title: 'Rekap Pembayaran & Update Market VGen / Etsy',
         desc: 'Pastikan orderan aktif dan catatan earn ter-update.',
         role: 'admin',
-        kpiId: 'kpi_admin_1',
-        weekLabel: 'Minggu Ini',
+        kpiId: '',
         done: false,
       },
       {
@@ -255,8 +218,7 @@ async function createDefaultState() {
         title: 'Selesaikan 3 Karakter Sheet Batch Bulan Ini',
         desc: 'Lineart + base color sesuai brief klien.',
         role: 'ilustrator',
-        kpiId: 'kpi_ilustrator_1',
-        weekLabel: 'Minggu Ini',
+        kpiId: '',
         done: false,
       },
       {
@@ -264,8 +226,7 @@ async function createDefaultState() {
         title: 'Audit Workflow & Evaluasi KPI Tengah Bulan',
         desc: 'Cek bottleneck produksi antara Admin dan Ilustrator.',
         role: 'koordinator',
-        kpiId: 'kpi_koor_1',
-        weekLabel: 'Minggu Ini',
+        kpiId: '',
         done: false,
       },
     ],
@@ -323,6 +284,9 @@ function getDefaultMarkets() {
 }
 
 function ensureStateShape(state) {
+  if (!Array.isArray(state.targets)) state.targets = [];
+  // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
+  state.kpis = (state.kpis || []).filter((k) => k && k.v === 2);
   if (!state.marketByDate) state.marketByDate = {};
   if (!state.notesByDate) state.notesByDate = {};
   if (!state.passwordLog) state.passwordLog = {};
@@ -393,7 +357,6 @@ let currentUser = null;
 let selectedDate = getTodayISO();
 let dailyRoleFilter = 'mine';
 let dailyStatusFilter = 'all';
-let weeklyRoleFilter = 'mine';
 let taskViewStyle = localStorage.getItem(VIEW_STYLE_KEY) || 'cards';
 let activeTab = 'daily';
 let editingContext = null;
@@ -427,7 +390,7 @@ function saveLocalState() {
    - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
    ========================================================================== */
 
-const SYNC_ARRAYS = ['kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
 const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
@@ -572,6 +535,7 @@ function describeLastSync() {
 
 // Dipanggil setiap ada perubahan data (nama lama dipertahankan)
 async function syncToCloudIfConfigured() {
+  reconcileKpiTasks();
   saveLocalState();
   scheduleSync(900);
 }
@@ -877,7 +841,9 @@ function promoteScheduledTasks() {
   const today = getTodayISO();
   let moved = 0;
   appState.weeklyTasks.slice().forEach((w) => {
-    if (!w.scheduledDate || w.scheduledDate > today || w.done || !canEditItem(w)) return;
+    if (!w.scheduledDate || w.scheduledDate > today || w.done || w.promoted || !canEditItem(w)) return;
+    // Dengan KPI: task tetap di KPI (progres), dan salinannya tampil di Task Harian
+    const linked = !!kpiById(w.kpiId);
     const id = `sch_${w.id}`;
     if (!appState.dailyTasks.some((t) => t.id === id)) {
       appState.dailyTasks.push({
@@ -891,9 +857,11 @@ function promoteScheduledTasks() {
         isRoutine: false,
         fromWeekly: w.id,
         scheduledFor: w.scheduledDate,
+        ...(linked ? { kpiId: w.kpiId, kpiTaskId: w.id } : {}),
       });
     }
-    appState.weeklyTasks = appState.weeklyTasks.filter((x) => x.id !== w.id);
+    if (linked) w.promoted = true;
+    else appState.weeklyTasks = appState.weeklyTasks.filter((x) => x.id !== w.id);
     moved++;
   });
   if (moved) {
@@ -1850,195 +1818,434 @@ function pokerIndex(carousel, cards) {
   return best;
 }
 
-function renderWeeklyTasks() {
-  if (dragActive) { dragPendingRender = renderWeeklyTasks; return; }
-  renderRoleFilterPills('weekly-role-filters', weeklyRoleFilter, (key) => {
-    weeklyRoleFilter = key;
-    renderWeeklyTasks();
+/* ==========================================================================
+   Target → KPI → Task (v30)
+   Target dibuat Koordinator → KPI (PIC + deadline) → Task (diberikan ke siapa saja).
+   Progres tidak diketik manual: dihitung dari task yang dicentang.
+   ========================================================================== */
+
+const KPI_CATEGORIES = [
+  { id: 'produksi', label: 'Produksi', icon: '🛠️' },
+  { id: 'marketing', label: 'Marketing', icon: '📣' },
+  { id: 'finansial', label: 'Finansial', icon: '💰' },
+  { id: 'sdm', label: 'SDM', icon: '👥' },
+];
+
+function catInfo(id) {
+  return KPI_CATEGORIES.find((c) => c.id === id) || { id: '', label: 'Umum', icon: '📁' };
+}
+function targetById(id) {
+  return id ? (appState.targets || []).find((t) => t.id === id) || null : null;
+}
+function kpiById(id) {
+  return id ? (appState.kpis || []).find((k) => k.id === id) || null : null;
+}
+function marketById(id) {
+  return id ? getMarkets().find((m) => m.id === id) || null : null;
+}
+function marketLabel(id) {
+  const m = marketById(id);
+  return m ? `${m.icon || '🛒'} ${m.name}` : '🌐 Umum';
+}
+function personName(id) {
+  const u = userById(id);
+  return u ? u.name : '—';
+}
+
+/** Task milik sebuah KPI: task di Weekly/KPI + task harian yang dihubungkan langsung (bukan salinan terjadwal) */
+function kpiTasksOf(kpiId) {
+  const w = (appState.weeklyTasks || []).filter((t) => t.kpiId === kpiId && !t.removed).map((t) => ({ t, coll: 'weeklyTasks' }));
+  const d = (appState.dailyTasks || []).filter((t) => t.kpiId === kpiId && !t.kpiTaskId && !t.removed).map((t) => ({ t, coll: 'dailyTasks' }));
+  return [...w, ...d];
+}
+
+function kpiVisible(k) {
+  if (!currentUser || !k) return false;
+  if (isKoordinator()) return true;
+  if (k.pic === currentUser.id) return true;
+  if (currentUser.role === 'admin' && k.category === 'produksi') return true;
+  return kpiTasksOf(k.id).some(({ t }) => t.assignee === currentUser.id);
+}
+function targetVisible(tg) {
+  if (!currentUser || !tg) return false;
+  if (isKoordinator()) return true;
+  if (currentUser.role === 'admin' && tg.category === 'produksi') return true;
+  return (appState.kpis || []).some((k) => k.targetId === tg.id && kpiVisible(k));
+}
+function canManageKpiTasks(k) {
+  return !!k && (isKoordinator() || k.pic === currentUser.id);
+}
+
+const KPI_STATUS = {
+  ok: { mark: '✅', label: 'Selesai tepat waktu' },
+  late: { mark: '⏳', label: 'Selesai terlambat' },
+  bad: { mark: '❌', label: 'Tidak terkejar' },
+  run: { mark: '🔄', label: 'Berjalan' },
+  empty: { mark: '📝', label: 'Belum ada task' },
+};
+
+function kpiStats(kpi) {
+  const items = kpiTasksOf(kpi.id).map((x) => x.t);
+  const total = items.length;
+  const done = items.filter((t) => t.done).length;
+  const complete = total > 0 && done === total;
+  const doneDates = items.map((t) => t.doneAt || '').filter(Boolean).sort();
+  const completedAt = complete ? doneDates[doneDates.length - 1] || '' : '';
+  const today = getTodayISO();
+  let status;
+  if (!total) status = 'empty';
+  else if (complete) status = kpi.deadline && completedAt && completedAt > kpi.deadline ? 'late' : 'ok';
+  else if (kpi.deadline && today > kpi.deadline) status = 'bad';
+  else if (kpi.deadline && items.some((t) => !t.done && t.scheduledDate && t.scheduledDate > kpi.deadline)) status = 'bad';
+  else status = 'run';
+  return { total, done, complete, completedAt, status, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+function monthEndISO(month) {
+  const [y, m] = month.split('-').map(Number);
+  return `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+}
+
+/** Pemasukan nyata bulan target (dari Laporan Market: entri earn bulan terakhir tiap market) */
+function incomeActual(tg) {
+  const mbd = appState.marketByDate || {};
+  const month = tg.month || getTodayISO().slice(0, 7);
+  const ids = tg.marketId ? [tg.marketId] : getMarkets().map((m) => m.id);
+  return ids.reduce((sum, id) => {
+    const suffix = `|${id}`;
+    const keys = Object.keys(mbd).filter((k) => k.endsWith(suffix) && k.slice(0, 7) === month).sort();
+    return sum + (keys.length ? Number(mbd[keys[keys.length - 1]].earnMonth || 0) : 0);
+  }, 0);
+}
+
+function targetStats(tg) {
+  const kpis = (appState.kpis || []).filter((k) => k.targetId === tg.id && kpiVisible(k));
+  const stats = kpis.map((k) => ({ k, s: kpiStats(k) }));
+  const doneKpis = stats.filter((x) => x.s.complete).length;
+  const kpiPct = kpis.length ? Math.round((doneKpis / kpis.length) * 100) : 0;
+  const isIncome = tg.kind === 'income' && Number(tg.amount) > 0;
+  const actual = isIncome ? incomeActual(tg) : 0;
+  const incomePct = isIncome ? Math.min(100, Math.round((actual / Number(tg.amount)) * 100)) : 0;
+  let status;
+  const anyBad = stats.some((x) => x.s.status === 'bad');
+  const anyLate = stats.some((x) => x.s.status === 'late');
+  if (isIncome) {
+    const end = monthEndISO(tg.month || getTodayISO().slice(0, 7));
+    if (actual >= Number(tg.amount)) status = anyLate ? 'late' : 'ok';
+    else if (getTodayISO() > end || anyBad) status = 'bad';
+    else status = 'run';
+  } else if (!kpis.length) status = 'empty';
+  else if (anyBad) status = 'bad';
+  else if (doneKpis === kpis.length) status = anyLate ? 'late' : 'ok';
+  else status = 'run';
+  return { kpis, stats, doneKpis, kpiPct, isIncome, actual, incomePct, status, pct: isIncome ? incomePct : kpiPct };
+}
+
+/* ---------- Penyelarasan data task ↔ KPI ---------- */
+function reconcileKpiTasks() {
+  if (!appState) return;
+  const today = getTodayISO();
+  // Salinan harian (hasil penjadwalan) → status selesai ikut ke task KPI-nya
+  (appState.dailyTasks || []).forEach((d) => {
+    if (!d.kpiTaskId || d.removed) return;
+    const w = (appState.weeklyTasks || []).find((x) => x.id === d.kpiTaskId);
+    if (w && !!w.done !== !!d.done && canEditItem(w)) w.done = !!d.done;
   });
-
-  const viewport = document.getElementById('weekly-tasks-viewport');
-  const rolesToShow = peopleForDisplay(weeklyRoleFilter, appState.weeklyTasks);
-
-  viewport.innerHTML = '';
-  let totalRendered = 0;
-
-  rolesToShow.forEach((person) => {
-    const role = person.role;
-    const tasks = byOrder(appState.weeklyTasks.filter((t) => belongsTo(t, person)));
-    if (tasks.length === 0 && rolesToShow.length > 1) return;
-    totalRendered += tasks.length;
-
-    const block = document.createElement('div');
-    block.className = 'role-group-block';
-    const editable = canEditItem({ assignee: person.id, role });
-
-    block.innerHTML = `
-      <div class="role-group-header">
-        <div class="role-group-title">
-          <span class="badge badge-${role}">${personHeader(person)}</span>
-        </div>
-        ${!editable ? '<span style="font-size:0.76rem; color:var(--text-muted);">👁️ Hanya Lihat</span>' : ''}
-      </div>
-      <div class="cards-grid"></div>
-    `;
-
-    const grid = block.querySelector('.cards-grid');
-    if (tasks.length === 0) {
-      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Belum ada task mingguan.</div>`;
-    } else {
-      tasks.forEach((task) => {
-        const linkedKpi = appState.kpis.find((k) => k.id === task.kpiId);
-        const card = document.createElement('div');
-        card.className = `task-card role-${role} ${task.done ? 'is-done' : ''}`;
-        card.innerHTML = `
-          <div class="task-card-top">
-            <label class="task-check-wrap" style="cursor: ${editable ? 'pointer' : 'default'};">
-              <input type="checkbox" class="task-checkbox" ${task.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
-              <div>
-                <div class="task-title">${escapeHTML(task.title)}</div>
-                ${task.desc ? `<div class="task-desc">${escapeHTML(task.desc)}</div>` : ''}
-              </div>
-            </label>
-          </div>
-          <div class="task-card-meta">
-            <div class="task-meta-left">
-              ${task.scheduledDate ? `<span class="badge badge-routine">📅 ${escapeHTML(shortDate(task.scheduledDate))}</span>` : ''}
-              ${linkedKpi ? `<span class="badge badge-studio">🎯 ${escapeHTML(linkedKpi.title.slice(0, 22))}</span>` : ''}
-            </div>
-            ${
-              editable
-                ? `<div class="task-actions">
-                     <button class="btn btn-primary btn-sm push-today-btn" type="button">+ Ke Hari Ini</button>
-                     ${tasks.length > 1 ? orderButtonsHTML() : ''}
-                     <button class="btn btn-secondary btn-sm edit-weekly-btn" type="button">Edit</button>
-                   </div>`
-                : ''
-            }
-          </div>
-        `;
-
-        const checkbox = card.querySelector('.task-checkbox');
-        checkbox.addEventListener('change', () => {
-          task.done = checkbox.checked;
-          pulseTaskId = task.id; requestAnimationFrame(pulseAfterRender);
-          syncToCloudIfConfigured();
-          renderWeeklyTasks();
-        });
-
-        if (editable) {
-          card.querySelector('.push-today-btn').addEventListener('click', () => {
-            appState.dailyTasks.push({
-              id: uid('dy'),
-              title: task.title,
-              desc: task.desc || '',
-              role: itemRole(task),
-              assignee: task.assignee || '',
-              date: selectedDate,
-              done: false,
-              isRoutine: false,
-              weeklyId: task.id,
-            });
-            syncToCloudIfConfigured();
-            showToast(`Masuk ke Task Harian (${selectedDate})`);
-          });
-          wireOrderButtons(card, 'weeklyTasks', task, renderWeeklyTasks);
-          card.querySelector('.edit-weekly-btn').addEventListener('click', () => openWeeklyModal(task));
-        }
-        grid.appendChild(card);
-      });
-    }
-
-    viewport.appendChild(block);
+  // Catat tanggal selesai (untuk menilai tepat waktu / terlambat)
+  [...(appState.weeklyTasks || []), ...(appState.dailyTasks || [])].forEach((t) => {
+    if (!t.kpiId || t.removed) return;
+    if (t.done && !t.doneAt) t.doneAt = today;
+    else if (!t.done && t.doneAt) delete t.doneAt;
   });
+}
 
-  if (totalRendered === 0 && rolesToShow.length > 1) {
-    viewport.innerHTML = `<div class="empty-state">Belum ada task mingguan untuk filter ini.</div>`;
+function setKpiTaskDone(t, coll, checked) {
+  t.done = checked;
+  if (coll === 'weeklyTasks') {
+    const copy = (appState.dailyTasks || []).find((d) => d.kpiTaskId === t.id && !d.removed);
+    if (copy && canEditItem(copy)) copy.done = checked;
   }
+  pulseTaskId = t.id;
+  syncToCloudIfConfigured();
+  renderKPIs();
+  renderWeeklyTasks();
+  renderDailyTasks();
+  renderTimeline();
+}
+
+/* ---------- Filter ---------- */
+let kpiMarketFilter = 'all';
+let kpiCatFilter = 'all';
+let wkMarketFilter = 'all';
+let wkWeekStart = null;
+const kpiOpen = new Set();
+
+function marketFilterOptions() {
+  return [
+    { key: 'all', label: 'Semua Market' },
+    ...getMarkets().map((m) => ({ key: m.id, label: `${m.icon || '🛒'} ${m.name}` })),
+    { key: 'none', label: '🌐 Umum' },
+  ];
+}
+function renderChips(containerId, options, current, onPick) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = '';
+  options.forEach((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `filter-pill ${current === o.key ? 'active' : ''}`;
+    b.textContent = o.label;
+    b.addEventListener('click', () => onPick(o.key));
+    el.appendChild(b);
+  });
+}
+function matchMarket(item, f) {
+  return f === 'all' || (f === 'none' ? !item.marketId : item.marketId === f);
+}
+
+function fmtDeadline(iso) {
+  return iso ? shortDate(iso) : 'Tanpa deadline';
+}
+
+/* ---------- Tampilan KPI ---------- */
+function kpiRowEl(kpi) {
+  const s = kpiStats(kpi);
+  const meta = KPI_STATUS[s.status];
+  const cat = catInfo(kpi.category);
+  const tasks = kpiTasksOf(kpi.id);
+  const row = document.createElement('div');
+  row.className = `kpi-row kst-${s.status}`;
+  row.dataset.kpiId = kpi.id;
+  const manage = canManageKpiTasks(kpi);
+  row.innerHTML = `
+    <div class="kpi-row-head">
+      <span class="kpi-mark" title="${escapeHTML(meta.label)}">${meta.mark}</span>
+      <div class="kpi-row-main">
+        <div class="kpi-row-title">${escapeHTML(kpi.title)}</div>
+        <div class="kpi-row-meta">
+          <span class="chip-cat">${cat.icon} ${cat.label}</span>
+          <span class="chip-market">${escapeHTML(marketLabel(kpi.marketId))}</span>
+          <span>👤 PIC: <strong>${escapeHTML(personName(kpi.pic))}</strong></span>
+          <span>⏰ ${escapeHTML(fmtDeadline(kpi.deadline))}</span>
+          <span class="kst-label kl-${s.status}">${escapeHTML(meta.label)}</span>
+        </div>
+      </div>
+      <div class="kpi-row-count">${s.done}/${s.total}<small>task</small></div>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:${s.pct}%"></div></div>
+    <div class="kpi-row-actions">
+      <button type="button" class="btn btn-ghost btn-sm kpi-toggle">${kpiOpen.has(kpi.id) ? '▾' : '▸'} Task (${s.total})</button>
+      ${manage ? '<button type="button" class="btn btn-primary btn-sm kpi-add-task">+ Task</button>' : ''}
+      ${isKoordinator() ? '<button type="button" class="btn btn-secondary btn-sm kpi-edit">Edit</button>' : ''}
+    </div>
+    <div class="kpi-tasks ${kpiOpen.has(kpi.id) ? '' : 'hidden'}"></div>
+  `;
+  const list = row.querySelector('.kpi-tasks');
+  if (!tasks.length) list.innerHTML = '<div class="kt-empty">Belum ada task. Klik "+ Task" untuk membuat.</div>';
+  tasks
+    .slice()
+    .sort((a, b) => Number(!!a.t.done) - Number(!!b.t.done) || (a.t.scheduledDate || '9').localeCompare(b.t.scheduledDate || '9'))
+    .forEach(({ t, coll }) => {
+      const editable = canEditItem(t);
+      const item = document.createElement('div');
+      item.className = `kt-item ${t.done ? 'is-done' : ''}`;
+      item.innerHTML = `
+        <label class="kt-check"><input type="checkbox" class="task-checkbox" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} />
+          <span class="kt-title">${escapeHTML(t.title)}</span></label>
+        <span class="kt-who">${escapeHTML(personName(t.assignee))}</span>
+        ${t.scheduledDate ? `<span class="kt-date">📅 ${escapeHTML(shortDate(t.scheduledDate))}</span>` : coll === 'dailyTasks' ? `<span class="kt-date">📅 ${escapeHTML(shortDate(t.date))}</span>` : '<span class="kt-date kt-nodate">Tanpa tanggal</span>'}
+        ${(manage || editable) ? '<button type="button" class="btn btn-ghost btn-sm kt-edit">Edit</button>' : ''}`;
+      item.querySelector('.task-checkbox').addEventListener('change', (e) => setKpiTaskDone(t, coll, e.target.checked));
+      item.querySelector('.kt-edit')?.addEventListener('click', () => (coll === 'weeklyTasks' ? openWeeklyModal(t) : openDailyModal(t)));
+      list.appendChild(item);
+    });
+  row.querySelector('.kpi-toggle').addEventListener('click', () => {
+    if (kpiOpen.has(kpi.id)) kpiOpen.delete(kpi.id);
+    else kpiOpen.add(kpi.id);
+    renderKPIs();
+  });
+  row.querySelector('.kpi-add-task')?.addEventListener('click', () => {
+    kpiOpen.add(kpi.id);
+    openWeeklyModal(null, null, kpi.id);
+  });
+  row.querySelector('.kpi-edit')?.addEventListener('click', () => openKPIModal(kpi));
+  return row;
+}
+
+function targetCardEl(tg) {
+  const ts = targetStats(tg);
+  const meta = KPI_STATUS[ts.status];
+  const cat = catInfo(tg.category);
+  const card = document.createElement('section');
+  card.className = `tk-target kst-${ts.status}`;
+  card.innerHTML = `
+    <div class="tk-target-head">
+      <span class="kpi-mark">${meta.mark}</span>
+      <div class="kpi-row-main">
+        <div class="tk-target-title">🎯 ${escapeHTML(tg.title)}</div>
+        <div class="kpi-row-meta">
+          <span class="chip-cat">${cat.icon} ${cat.label}</span>
+          <span class="chip-market">${escapeHTML(marketLabel(tg.marketId))}</span>
+          ${tg.month ? `<span>🗓️ ${escapeHTML(tg.month)}</span>` : ''}
+          <span class="kst-label kl-${ts.status}">${escapeHTML(meta.label)}</span>
+        </div>
+        ${tg.desc ? `<div class="tk-desc">${escapeHTML(tg.desc)}</div>` : ''}
+      </div>
+      ${isKoordinator() ? '<div class="kpi-row-actions"><button type="button" class="btn btn-ghost btn-sm tg-add-kpi">+ KPI</button><button type="button" class="btn btn-secondary btn-sm tg-edit">Edit</button></div>' : ''}
+    </div>
+    <div class="tk-progress">
+      ${ts.isIncome
+        ? `<div class="tk-money"><strong>${formatMoney(ts.actual)}</strong> / ${formatMoney(tg.amount)} <small>pemasukan (${ts.incomePct}%)</small></div>
+           <div class="progress-track"><div class="progress-fill" style="width:${ts.incomePct}%"></div></div>`
+        : ''}
+      <div class="tk-kpisum">KPI selesai: <strong>${ts.doneKpis}/${ts.kpis.length}</strong> ${ts.isIncome ? '' : `<small>(${ts.kpiPct}%)</small>`}</div>
+      ${ts.isIncome ? '' : `<div class="progress-track"><div class="progress-fill" style="width:${ts.kpiPct}%"></div></div>`}
+    </div>
+    <div class="tk-kpis"></div>
+  `;
+  const box = card.querySelector('.tk-kpis');
+  const list = ts.kpis.filter((k) => matchesKpiFilters(k));
+  if (!list.length) box.innerHTML = `<div class="kt-empty">${ts.kpis.length ? 'Tidak ada KPI untuk filter ini.' : 'Belum ada KPI di target ini.'}</div>`;
+  list.forEach((k) => box.appendChild(kpiRowEl(k)));
+  card.querySelector('.tg-edit')?.addEventListener('click', () => openTargetModal(tg));
+  card.querySelector('.tg-add-kpi')?.addEventListener('click', () => openKPIModal(null, tg.id));
+  return card;
+}
+
+function matchesKpiFilters(item) {
+  return matchMarket(item, kpiMarketFilter) && (kpiCatFilter === 'all' || item.category === kpiCatFilter);
 }
 
 function renderKPIs() {
   const container = document.getElementById('kpi-cards-container');
-  const kpis = appState.kpis.filter((k) => canViewItem(k));
-
-  if (kpis.length === 0) {
-    container.innerHTML = `<div class="empty-state">Belum ada data KPI.</div>`;
-    return;
-  }
+  if (!container || !currentUser) return;
+  const koor = isKoordinator();
+  document.getElementById('add-target-btn').classList.toggle('hidden', !koor);
+  document.getElementById('add-kpi-btn').classList.toggle('hidden', !koor);
+  document.getElementById('add-market-quick-btn').classList.toggle('hidden', !koor);
+  renderChips('kpi-market-filters', marketFilterOptions(), kpiMarketFilter, (k) => { kpiMarketFilter = k; renderKPIs(); });
+  renderChips('kpi-cat-filters', [{ key: 'all', label: 'Semua Kategori' }, ...KPI_CATEGORIES.map((c) => ({ key: c.id, label: `${c.icon} ${c.label}` }))], kpiCatFilter, (k) => { kpiCatFilter = k; renderKPIs(); });
 
   container.innerHTML = '';
-  kpis.forEach((kpi) => {
-    const pct = Math.min(100, Math.round((kpi.current / Math.max(1, kpi.target)) * 100));
-    const canEditProgress = isKoordinator() || (!!kpi.assignee && canEditItem(kpi));
-    const kpiOwner = userById(kpi.assignee);
-    const card = document.createElement('div');
-    card.className = 'kpi-card';
-    card.innerHTML = `
-      <div class="kpi-header">
-        <div>
-          <span class="badge badge-${kpiOwner ? kpiOwner.role : 'studio'}" style="margin-bottom: 6px;">${kpiOwner ? escapeHTML(kpiOwner.name) : 'Seluruh studio'}</span>
-          <div class="kpi-title">${escapeHTML(kpi.title)}</div>
-        </div>
-        ${
-          isKoordinator()
-            ? `<div style="display:flex; gap:4px;">
-                 <button class="btn btn-secondary btn-sm edit-kpi-btn" type="button">Edit</button>
-                 <button class="btn btn-ghost btn-sm delete-kpi-btn" type="button">Hapus</button>
-               </div>`
-            : ''
-        }
-      </div>
-      <div class="kpi-numbers">
-        <span>${kpi.current} / ${kpi.target} ${escapeHTML(kpi.unit)}</span>
-        <span>${pct}%</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" style="width: ${pct}%;"></div>
-      </div>
-      <div style="display:flex; gap:6px; justify-content: space-between; flex-wrap:wrap; margin-top:4px;">
-        <button class="btn btn-secondary btn-sm create-task-kpi-btn" type="button">+ Buat Task</button>
-        ${
-          canEditProgress
-            ? `<div style="display:flex; gap:6px;">
-                 <button class="btn btn-secondary btn-sm dec-kpi-btn" type="button">-1</button>
-                 <button class="btn btn-primary btn-sm inc-kpi-btn" type="button">+1 Progres</button>
-               </div>`
-            : ''
-        }
-      </div>
-    `;
+  const targets = (appState.targets || []).filter((tg) => targetVisible(tg) && matchesKpiFilters(tg));
+  // Target tampil bila cocok filter sendiri atau punya KPI yang cocok
+  const allTargets = (appState.targets || []).filter((tg) => targetVisible(tg));
+  const shown = allTargets.filter((tg) => targets.includes(tg) || (appState.kpis || []).some((k) => k.targetId === tg.id && kpiVisible(k) && matchesKpiFilters(k)));
+  shown.forEach((tg) => container.appendChild(targetCardEl(tg)));
 
-    card.querySelector('.create-task-kpi-btn').addEventListener('click', () => {
-      const target = kpi.assignee && assignableUsers().some((u) => u.id === kpi.assignee) ? kpi.assignee : currentUser.id;
-      openWeeklyModal(null, target, kpi.id);
+  const loose = (appState.kpis || []).filter((k) => !targetById(k.targetId) && kpiVisible(k) && matchesKpiFilters(k));
+  if (loose.length) {
+    const box = document.createElement('section');
+    box.className = 'tk-target tk-loose';
+    box.innerHTML = '<div class="tk-target-head"><div class="kpi-row-main"><div class="tk-target-title">📎 KPI belum terhubung ke Target</div></div></div><div class="tk-kpis"></div>';
+    loose.forEach((k) => box.querySelector('.tk-kpis').appendChild(kpiRowEl(k)));
+    container.appendChild(box);
+  }
+  if (!shown.length && !loose.length) {
+    container.innerHTML = `<div class="empty-state">${koor ? 'Belum ada Target. Mulai dengan "+ Target", lalu tambahkan KPI di dalamnya.' : 'Belum ada KPI yang bisa kamu lihat.'}</div>`;
+  }
+}
+
+/* ---------- Weekly: rangkuman KPI per minggu ---------- */
+function weekStartOf(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const shift = (dt.getDay() + 6) % 7; // Senin = 0
+  return addDaysISO(iso, -shift);
+}
+
+function renderWeeklyTasks() {
+  const viewport = document.getElementById('weekly-tasks-viewport');
+  if (!viewport || !currentUser) return;
+  const today = getTodayISO();
+  if (!wkWeekStart) wkWeekStart = weekStartOf(today);
+  const from = wkWeekStart;
+  const to = addDaysISO(from, 6);
+  const lbl = document.getElementById('wk-label');
+  lbl.textContent = `${shortDate(from)} – ${shortDate(to)}${from === weekStartOf(today) ? ' · Minggu ini' : ''}`;
+  renderChips('wk-market-filters', marketFilterOptions(), wkMarketFilter, (k) => { wkMarketFilter = k; renderWeeklyTasks(); });
+
+  const inWeek = (iso) => !!iso && iso >= from && iso <= to;
+  const rows = [];
+  (appState.kpis || []).forEach((k) => {
+    if (!kpiVisible(k) || !matchMarket(k, wkMarketFilter)) return;
+    const tasks = kpiTasksOf(k.id).map((x) => x.t);
+    const weekTasks = tasks.filter((t) => inWeek(t.scheduledDate) || inWeek(t.date) || inWeek(t.doneAt));
+    const dueThisWeek = inWeek(k.deadline);
+    const overdueOpen = k.deadline && k.deadline < from && !kpiStats(k).complete;
+    if (!weekTasks.length && !dueThisWeek && !overdueOpen) return;
+    rows.push({ k, s: kpiStats(k), weekTasks, dueThisWeek, overdueOpen });
+  });
+
+  // Ringkasan angka
+  const allWeekTasks = rows.flatMap((r) => r.weekTasks);
+  const stat = (n, l) => `<div class="wk-stat"><strong>${n}</strong><span>${l}</span></div>`;
+  document.getElementById('weekly-stats').innerHTML = [
+    stat(rows.filter((r) => r.dueThisWeek).length, 'KPI deadline minggu ini'),
+    stat(`${allWeekTasks.filter((t) => t.done).length}/${allWeekTasks.length}`, 'Task selesai'),
+    stat(rows.filter((r) => r.s.status === 'bad').length, 'KPI ❌ bermasalah'),
+    stat(rows.filter((r) => r.s.status === 'late').length, 'KPI ⏳ terlambat'),
+  ].join('');
+
+  viewport.innerHTML = '';
+  if (!rows.length) {
+    viewport.innerHTML = '<div class="empty-state">Belum ada KPI atau task terjadwal di minggu ini.</div>';
+  }
+  rows
+    .sort((a, b) => (a.k.deadline || '9').localeCompare(b.k.deadline || '9'))
+    .forEach(({ k, s, weekTasks, dueThisWeek, overdueOpen }) => {
+      const meta = KPI_STATUS[s.status];
+      const tg = targetById(k.targetId);
+      const el = document.createElement('div');
+      el.className = `kpi-row kst-${s.status}`;
+      el.innerHTML = `
+        <div class="kpi-row-head">
+          <span class="kpi-mark">${meta.mark}</span>
+          <div class="kpi-row-main">
+            <div class="kpi-row-title">${escapeHTML(k.title)}</div>
+            <div class="kpi-row-meta">
+              ${tg ? `<span>🎯 ${escapeHTML(tg.title)}</span>` : ''}
+              <span class="chip-cat">${catInfo(k.category).icon} ${catInfo(k.category).label}</span>
+              <span class="chip-market">${escapeHTML(marketLabel(k.marketId))}</span>
+              <span>👤 ${escapeHTML(personName(k.pic))}</span>
+              <span>⏰ ${escapeHTML(fmtDeadline(k.deadline))}${dueThisWeek ? ' · <strong>minggu ini</strong>' : overdueOpen ? ' · <strong>sudah lewat</strong>' : ''}</span>
+            </div>
+          </div>
+          <div class="kpi-row-count">${s.done}/${s.total}<small>task</small></div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${s.pct}%"></div></div>
+        <div class="kpi-tasks"></div>`;
+      const list = el.querySelector('.kpi-tasks');
+      if (!weekTasks.length) list.innerHTML = '<div class="kt-empty">Tidak ada task terjadwal di minggu ini.</div>';
+      weekTasks.forEach((t) => {
+        const it = document.createElement('div');
+        it.className = `kt-item ${t.done ? 'is-done' : ''}`;
+        it.innerHTML = `<span class="kt-mark">${t.done ? '✅' : '⬜'}</span><span class="kt-title">${escapeHTML(t.title)}</span><span class="kt-who">${escapeHTML(personName(t.assignee))}</span><span class="kt-date">📅 ${escapeHTML(shortDate(t.scheduledDate || t.date || t.doneAt))}</span>`;
+        list.appendChild(it);
+      });
+      viewport.appendChild(el);
     });
 
-    if (canEditProgress) {
-      card.querySelector('.inc-kpi-btn').addEventListener('click', () => {
-        kpi.current = Math.min(kpi.target * 2, Number(kpi.current) + 1);
-        syncToCloudIfConfigured();
-        renderKPIs();
-      });
-      card.querySelector('.dec-kpi-btn').addEventListener('click', () => {
-        kpi.current = Math.max(0, Number(kpi.current) - 1);
-        syncToCloudIfConfigured();
-        renderKPIs();
-      });
-    }
-
-    if (isKoordinator()) {
-      card.querySelector('.edit-kpi-btn').addEventListener('click', () => openKPIModal(kpi));
-      card.querySelector('.delete-kpi-btn').addEventListener('click', () => {
-        appState.kpis = appState.kpis.filter((k) => k.id !== kpi.id);
-        syncToCloudIfConfigured();
-        renderKPIs();
-        showToast('KPI dihapus');
-      });
-    }
-
-    container.appendChild(card);
-  });
+  // Task lama tanpa KPI (dibiarkan, bisa dihubungkan lewat Edit)
+  const orphan = (appState.weeklyTasks || []).filter((t) => !t.removed && !kpiById(t.kpiId) && canViewItem(t));
+  if (orphan.length) {
+    const box = document.createElement('section');
+    box.className = 'tk-target tk-loose';
+    box.innerHTML = '<div class="tk-target-head"><div class="kpi-row-main"><div class="tk-target-title">📎 Task belum terhubung ke KPI</div><div class="tk-desc">Klik Edit lalu pilih KPI untuk menghubungkannya.</div></div></div><div class="kpi-tasks"></div>';
+    orphan.forEach((t) => {
+      const editable = canEditItem(t);
+      const it = document.createElement('div');
+      it.className = `kt-item ${t.done ? 'is-done' : ''}`;
+      it.innerHTML = `<label class="kt-check"><input type="checkbox" class="task-checkbox" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} /><span class="kt-title">${escapeHTML(t.title)}</span></label><span class="kt-who">${escapeHTML(personName(t.assignee))}</span>${t.scheduledDate ? `<span class="kt-date">📅 ${escapeHTML(shortDate(t.scheduledDate))}</span>` : ''}${editable ? '<button type="button" class="btn btn-ghost btn-sm kt-edit">Edit</button>' : ''}`;
+      it.querySelector('.task-checkbox').addEventListener('change', (e) => setKpiTaskDone(t, 'weeklyTasks', e.target.checked));
+      it.querySelector('.kt-edit')?.addEventListener('click', () => openWeeklyModal(t));
+      box.querySelector('.kpi-tasks').appendChild(it);
+    });
+    viewport.appendChild(box);
+  }
 }
+
 
 /* ==========================================================================
    Market (VGen & Etsy) & Daily Notes/Challenge
@@ -2663,7 +2870,7 @@ async function createEmptyState() {
   return {
     ...base,
     users: [],
-    kpis: [],
+    targets: [], kpis: [],
     weeklyTasks: [],
     dailyTasks: [],
     routineTemplates: [],
@@ -2878,6 +3085,13 @@ function openDailyModal(existing = null, forcedAssignee = null) {
       <label class="form-label">Untuk Siapa</label>
       <select name="assignee" class="select">${personSelectOptions(defaultAssignee)}</select>
     </div>
+    ${existing && existing.kpiTaskId ? '' : `<div class="form-group">
+      <label class="form-label">Terkait KPI (opsional)</label>
+      <select name="kpiId" class="select">
+        <option value="">-- Tidak terhubung ke KPI --</option>
+        ${(appState.kpis || []).filter((k) => kpiVisible(k)).map((k) => `<option value="${escapeHTML(k.id)}" ${existing && existing.kpiId === k.id ? 'selected' : ''}>${escapeHTML(k.title)}</option>`).join('')}
+      </select>
+    </div>`}
     <div class="form-group">
       <label class="form-label">Tanggal</label>
       <input name="date" type="date" class="input" required value="${existing ? existing.date : selectedDate}" />
@@ -2891,8 +3105,7 @@ function openDailyModal(existing = null, forcedAssignee = null) {
         id: uid('wk'),
         title: fd.get('title').trim(),
         desc: fd.get('desc').trim(),
-        kpiId: '',
-        weekLabel: 'Terjadwal',
+        kpiId: fd.get('kpiId') || '',
         scheduledDate: fd.get('date'),
         done: false,
       }, fd.get('assignee')));
@@ -2909,12 +3122,14 @@ function openDailyModal(existing = null, forcedAssignee = null) {
       existing.desc = fd.get('desc').trim();
       assigneeFields(existing, fd.get('assignee'));
       existing.date = fd.get('date');
+      if (!existing.kpiTaskId && fd.has('kpiId')) existing.kpiId = fd.get('kpiId') || '';
     } else {
       appState.dailyTasks.push(assigneeFields({
         id: uid('dy'),
         title: fd.get('title').trim(),
         desc: fd.get('desc').trim(),
         date: fd.get('date'),
+        kpiId: fd.get('kpiId') || '',
         done: false,
         isRoutine: false,
       }, fd.get('assignee')));
@@ -2933,13 +3148,13 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
   const defaultAssignee = existing ? existing.assignee : forcedAssignee || currentUser.id;
   const selectedKpiId = existing ? existing.kpiId : forcedKpiId;
   const kpiOpts = appState.kpis
-    .filter((k) => canViewItem(k))
+    .filter((k) => kpiVisible(k) && (canManageKpiTasks(k) || k.id === selectedKpiId || currentUser.role === 'admin'))
     .map((k) => `<option value="${k.id}" ${selectedKpiId === k.id ? 'selected' : ''}>${escapeHTML(k.title)}</option>`)
     .join('');
 
   const html = `
     <div class="form-group">
-      <label class="form-label">Judul Task Mingguan</label>
+      <label class="form-label">Judul Task</label>
       <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" />
     </div>
     <div class="form-group">
@@ -2959,18 +3174,23 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
     </div>
     <div class="form-group">
       <label class="form-label">📅 Jadwalkan untuk tanggal (opsional)</label>
-      <input name="scheduledDate" type="date" class="input" min="${addDaysISO(getTodayISO(), 1)}" value="${existing ? existing.scheduledDate || '' : forcedDate || ''}" />
-      <p class="section-subtitle" style="margin-top:4px;">Saat tanggalnya tiba, task otomatis pindah ke Task Harian.</p>
+      <input name="scheduledDate" type="date" class="input" min="${getTodayISO()}" value="${existing ? existing.scheduledDate || '' : forcedDate || ''}" />
+      <p class="section-subtitle" style="margin-top:4px;">Task muncul di Task Harian pada tanggal itu. Tanpa tanggal = tersimpan di KPI saja.</p>
     </div>
   `;
 
-  openEntityModal(existing ? 'Edit Task Mingguan' : 'Tambah Task Mingguan', html, (fd) => {
+  openEntityModal(existing ? 'Edit Task' : 'Tambah Task', html, (fd) => {
     const sched = fd.get('scheduledDate') || '';
     if (existing) {
       existing.title = fd.get('title').trim();
       existing.desc = fd.get('desc').trim();
       assigneeFields(existing, fd.get('assignee'));
       existing.kpiId = fd.get('kpiId');
+      if ((existing.scheduledDate || '') !== sched) {
+        // tanggal diubah: salinan harian lama dilepas dan dijadwalkan ulang
+        appState.dailyTasks = appState.dailyTasks.filter((d) => !(d.kpiTaskId === existing.id && !d.done));
+        existing.promoted = false;
+      }
       existing.scheduledDate = sched;
     } else {
       appState.weeklyTasks.push(assigneeFields({
@@ -2978,7 +3198,6 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
         title: fd.get('title').trim(),
         desc: fd.get('desc').trim(),
         kpiId: fd.get('kpiId'),
-        weekLabel: 'Minggu Ini',
         scheduledDate: sched,
         done: false,
       }, fd.get('assignee')));
@@ -2986,69 +3205,180 @@ function openWeeklyModal(existing = null, forcedAssignee = null, forcedKpiId = '
     promoteScheduledTasks();
     syncToCloudIfConfigured();
     renderWeeklyTasks();
+    renderKPIs();
     renderTimeline();
     renderDailyTasks();
     showToast(sched ? `Task dijadwalkan untuk ${fmtUIDate(sched)}` : 'Task mingguan disimpan');
   }, existing ? () => {
     appState.weeklyTasks = appState.weeklyTasks.filter((t) => t.id !== existing.id);
+    appState.dailyTasks = appState.dailyTasks.filter((d) => d.kpiTaskId !== existing.id);
     syncToCloudIfConfigured();
     renderWeeklyTasks();
-    showToast('Task mingguan dihapus');
+    renderKPIs();
+    renderDailyTasks();
+    showToast('Task dihapus');
   } : null);
 }
 
-function openKPIModal(existing = null) {
+function categoryOptions(sel) {
+  return KPI_CATEGORIES.map((c) => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('');
+}
+function marketOptions(sel) {
+  return `<option value="" ${!sel ? 'selected' : ''}>🌐 Umum (semua market)</option>` +
+    getMarkets().map((m) => `<option value="${escapeHTML(m.id)}" ${sel === m.id ? 'selected' : ''}>${m.icon || '🛒'} ${escapeHTML(m.name)}</option>`).join('');
+}
+
+function openTargetModal(existing = null) {
   const html = `
     <div class="form-group">
-      <label class="form-label">Nama Target / KPI</label>
-      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" />
+      <label class="form-label">Nama Target</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" placeholder="Contoh: Naikkan order Etsy bulan ini" />
     </div>
     <div class="form-group">
-      <label class="form-label">KPI Untuk</label>
-      <select name="assignee" class="select">${personSelectOptions(existing ? existing.assignee : '', { studioOption: true })}</select>
+      <label class="form-label">Deskripsi (opsional)</label>
+      <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
     </div>
-    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
-      <div class="form-group">
-        <label class="form-label">Saat Ini</label>
-        <input name="current" type="number" min="0" class="input" required value="${existing ? existing.current : 0}" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Target</label>
-        <input name="target" type="number" min="1" class="input" required value="${existing ? existing.target : 10}" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Satuan</label>
-        <input name="unit" class="input" required value="${existing ? escapeHTML(existing.unit) : 'task'}" />
-      </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Kategori</label>
+        <select name="category" class="select">${categoryOptions(existing ? existing.category : 'marketing')}</select></div>
+      <div class="form-group"><label class="form-label">Market</label>
+        <select name="marketId" class="select">${marketOptions(existing ? existing.marketId : '')}</select></div>
     </div>
-  `;
-
-  openEntityModal(existing ? 'Edit KPI Bulanan' : 'Tambah KPI Bulanan', html, (fd) => {
-    if (existing) {
-      existing.title = fd.get('title').trim();
-      assigneeFields(existing, fd.get('assignee'));
-      existing.current = Number(fd.get('current'));
-      existing.target = Math.max(1, Number(fd.get('target')));
-      existing.unit = fd.get('unit').trim();
-    } else {
-      appState.kpis.push(assigneeFields({
-        id: uid('kpi'),
-        title: fd.get('title').trim(),
-        current: Number(fd.get('current')),
-        target: Math.max(1, Number(fd.get('target'))),
-        unit: fd.get('unit').trim(),
-        month: getTodayISO().slice(0, 7),
-      }, fd.get('assignee')));
-    }
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Jenis Target</label>
+        <select name="kind" class="select">
+          <option value="task" ${!existing || existing.kind !== 'income' ? 'selected' : ''}>Pekerjaan (progres dari KPI)</option>
+          <option value="income" ${existing && existing.kind === 'income' ? 'selected' : ''}>Pemasukan ($)</option>
+        </select></div>
+      <div class="form-group"><label class="form-label">Periode</label>
+        <input name="month" type="month" class="input" required value="${existing ? existing.month || getTodayISO().slice(0, 7) : getTodayISO().slice(0, 7)}" /></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Nominal target pemasukan ($) — hanya untuk jenis Pemasukan</label>
+      <input name="amount" type="number" min="0" step="any" class="input" value="${existing && existing.amount ? existing.amount : ''}" placeholder="Contoh: 500" />
+      <p class="section-subtitle" style="margin-top:4px;">Pemasukan nyata diambil otomatis dari Laporan Market (Earn bulan ini).</p>
+    </div>`;
+  openEntityModal(existing ? 'Edit Target' : 'Tambah Target', html, (fd) => {
+    const data = {
+      title: fd.get('title').trim(),
+      desc: fd.get('desc').trim(),
+      category: fd.get('category'),
+      marketId: fd.get('marketId') || '',
+      kind: fd.get('kind'),
+      month: fd.get('month'),
+      amount: fd.get('kind') === 'income' ? Number(fd.get('amount') || 0) : 0,
+    };
+    if (existing) Object.assign(existing, data);
+    else appState.targets.push({ id: uid('tg'), ...data });
     syncToCloudIfConfigured();
     renderKPIs();
+    showToast('Target disimpan');
+  }, existing ? () => {
+    appState.targets = appState.targets.filter((t) => t.id !== existing.id);
+    appState.kpis.forEach((k) => { if (k.targetId === existing.id) k.targetId = ''; });
+    syncToCloudIfConfigured();
+    renderKPIs();
+    showToast('Target dihapus (KPI-nya tetap ada)');
+  } : null);
+}
+
+function openKPIModal(existing = null, forcedTargetId = '') {
+  const targetId = existing ? existing.targetId : forcedTargetId;
+  const tg0 = targetById(targetId);
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Nama KPI</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" placeholder="Contoh: Selesaikan portfolio baru" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Untuk mencapai Target</label>
+      <select name="targetId" class="select">
+        <option value="">-- Belum dihubungkan --</option>
+        ${(appState.targets || []).map((t) => `<option value="${escapeHTML(t.id)}" ${targetId === t.id ? 'selected' : ''}>${escapeHTML(t.title)}</option>`).join('')}
+      </select>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Kategori</label>
+        <select name="category" class="select">${categoryOptions(existing ? existing.category : tg0 ? tg0.category : 'produksi')}</select></div>
+      <div class="form-group"><label class="form-label">Market</label>
+        <select name="marketId" class="select">${marketOptions(existing ? existing.marketId : tg0 ? tg0.marketId : '')}</select></div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">PIC (penanggung jawab)</label>
+        <select name="pic" class="select">${personSelectOptions(existing ? existing.pic : currentUser.id)}</select></div>
+      <div class="form-group"><label class="form-label">⏰ Deadline</label>
+        <input name="deadline" type="date" class="input" value="${existing ? existing.deadline || '' : ''}" /></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Deskripsi (opsional)</label>
+      <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea>
+    </div>`;
+  openEntityModal(existing ? 'Edit KPI' : 'Tambah KPI', html, (fd) => {
+    const data = {
+      v: 2,
+      title: fd.get('title').trim(),
+      desc: fd.get('desc').trim(),
+      targetId: fd.get('targetId') || '',
+      category: fd.get('category'),
+      marketId: fd.get('marketId') || '',
+      pic: fd.get('pic'),
+      deadline: fd.get('deadline') || '',
+    };
+    if (existing) Object.assign(existing, data);
+    else appState.kpis.push({ id: uid('kpi'), ...data });
+    syncToCloudIfConfigured();
+    renderKPIs();
+    renderWeeklyTasks();
     showToast('KPI disimpan');
   }, existing ? () => {
     appState.kpis = appState.kpis.filter((k) => k.id !== existing.id);
+    [...appState.weeklyTasks, ...appState.dailyTasks].forEach((t) => { if (t.kpiId === existing.id) t.kpiId = ''; });
     syncToCloudIfConfigured();
     renderKPIs();
-    showToast('KPI dihapus');
+    renderWeeklyTasks();
+    showToast('KPI dihapus (task-nya tetap ada)');
   } : null);
+  // Kategori & market mengikuti target yang dipilih
+  const form = document.getElementById('entity-form');
+  form.querySelector('[name=targetId]').addEventListener('change', (e) => {
+    const t = targetById(e.target.value);
+    if (!t) return;
+    form.querySelector('[name=category]').value = t.category || 'produksi';
+    form.querySelector('[name=marketId]').value = t.marketId || '';
+  });
+}
+
+function openMarketQuickModal() {
+  const owners = (appState.users || []).filter((u) => u.role === 'admin' || u.role === 'koordinator');
+  const used = getMarkets().map((m) => m.color);
+  const color = MARKET_COLOR_PRESETS.find((c) => !used.includes(c)) || MARKET_COLOR_PRESETS[0];
+  const html = `
+    <div class="form-group"><label class="form-label">Nama Market</label>
+      <input name="name" class="input" required placeholder="Contoh: Kitosami" /></div>
+    <div class="form-group"><label class="form-label">Link (opsional)</label>
+      <input name="url" class="input" placeholder="https://..." /></div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Jenis</label>
+        <select name="type" class="select"><option value="toko">Toko (seperti Etsy)</option><option value="komisi">Komisi (seperti VGen)</option></select></div>
+      <div class="form-group"><label class="form-label">Pemilik / PIC market</label>
+        <select name="ownerId" class="select">${owners.map((u) => `<option value="${escapeHTML(u.id)}">${escapeHTML(u.name)}</option>`).join('')}</select></div>
+    </div>
+    <input type="hidden" name="color" value="${color}" />`;
+  openEntityModal('Tambah Market', html, (fd) => {
+    appState.markets.push({
+      id: uid('mk'),
+      name: fd.get('name').trim(),
+      url: fd.get('url').trim(),
+      color: fd.get('color'),
+      type: fd.get('type'),
+      icon: '🛒',
+      ownerId: fd.get('ownerId'),
+    });
+    marketConfigDraft = JSON.parse(JSON.stringify(appState.markets));
+    syncToCloudIfConfigured();
+    renderAll();
+    showToast('Market ditambahkan');
+  });
 }
 
 function openRoutineModal(existing = null) {
@@ -3831,6 +4161,11 @@ async function init() {
   document.getElementById('add-daily-btn').addEventListener('click', () => openDailyModal());
   document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
   document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
+  document.getElementById('add-target-btn').addEventListener('click', () => openTargetModal());
+  document.getElementById('add-market-quick-btn').addEventListener('click', () => openMarketQuickModal());
+  document.getElementById('wk-prev').addEventListener('click', () => { wkWeekStart = addDaysISO(wkWeekStart || weekStartOf(getTodayISO()), -7); renderWeeklyTasks(); });
+  document.getElementById('wk-next').addEventListener('click', () => { wkWeekStart = addDaysISO(wkWeekStart || weekStartOf(getTodayISO()), 7); renderWeeklyTasks(); });
+  document.getElementById('wk-label').addEventListener('click', () => { wkWeekStart = weekStartOf(getTodayISO()); renderWeeklyTasks(); });
   document.getElementById('add-routine-btn').addEventListener('click', () => openRoutineModal());
 
   // Market: simpan & tombol kembali (atas & bawah)
