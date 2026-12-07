@@ -7,11 +7,13 @@
  * Cara pasang (di akun Google market):
  * 1. Buka script.google.com → Proyek baru → hapus isi editor, tempel SELURUH file ini.
  * 2. Ganti SECRET di bawah dengan kata sandi bebas (mis. "kopi-susu-123"). Simpan.
- * 3. Deploy → Deployment baru → jenis "Aplikasi web"
+ * 3. Pilih fungsi `izinkan` di bar atas editor → klik Jalankan → Tinjau izin → pilih akun →
+ *    Lanjutan → "Buka … (tidak aman)" → Izinkan. (Ini wajib dilakukan SEBELUM deploy.)
+ * 4. Deploy → Deployment baru → jenis "Aplikasi web"
  *      Jalankan sebagai: Saya (akun market)
  *      Yang memiliki akses: Siapa saja
- * 4. Izinkan akses Drive saat diminta. Salin URL Aplikasi Web (…/exec).
- * 5. Di Studio Task Hub: Pengaturan → Market → isi "URL Penyimpanan" dan "Kata sandi penyimpanan".
+ * 5. Salin URL Aplikasi Web (…/exec).
+ * 6. Di Studio Task Hub: Pengaturan → Market → isi "URL Penyimpanan" dan "Kata sandi penyimpanan".
  *
  * Kalau file ini diperbarui: Deploy → Kelola deployment → ✏️ → Versi: Versi baru → Deploy.
  *
@@ -39,6 +41,12 @@ function getFolder_(parent, name) {
 function rootFolder_() {
   const it = DriveApp.getFoldersByName(ROOT_FOLDER_NAME);
   return it.hasNext() ? it.next() : DriveApp.createFolder(ROOT_FOLDER_NAME);
+}
+
+/** Jalankan SEKALI dari editor untuk memberi izin akses Drive (tanpa popup deploy). */
+function izinkan() {
+  const root = rootFolder_();
+  Logger.log('Izin Drive OK. Folder: ' + root.getUrl());
 }
 
 function doGet() {
