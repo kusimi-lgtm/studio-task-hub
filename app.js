@@ -3197,7 +3197,7 @@ function wfInitials(name) {
 function wfCardEl(c) {
   const mk = c.marketId ? getMarkets().find((m) => m.id === c.marketId) : null;
   const workers = (c.workers || []).map(wfPersonName).filter(Boolean);
-  const links = (c.links || []).map((l) => `<a class="wf-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener">🔗 ${escapeHTML(l.label || 'Link')}</a>`).join('');
+  const links = (c.links || []).map((l) => `<a class="wf-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener">📂 ${escapeHTML(l.label || 'Buka')} ↗</a>`).join('');
   const overdue = c.due && c.due < getTodayISO() && !wfIsDoneStage(c.stageId);
   const el = document.createElement('div');
   el.className = 'wf-card';
@@ -3216,6 +3216,7 @@ function wfCardEl(c) {
       ${workers.length ? `<span class="wf-workers" title="Pengerja">🛠 ${workers.map(escapeHTML).join(', ')}</span>` : ''}
     </div>`;
   el.querySelector('.wf-card-title').addEventListener('click', () => openCardModal(c));
+  el.querySelectorAll('.wf-link').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
   return el;
 }
 
