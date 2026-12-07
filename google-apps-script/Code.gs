@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v21)
+ * Studio Task Hub — Google Apps Script Backend (v22)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -29,7 +29,7 @@ const SHEET_NAMES = {
 // Satu sel Google Sheets maksimal 50.000 karakter, jadi data dipecah per baris.
 const CHUNK_SIZE = 40000;
 
-const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'freelancers'];
+const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'freelancers'];
 const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 /* ------------------------------------------------------------------------ */
@@ -327,6 +327,13 @@ function canWrite(state, user, change) {
       // Semua anggota boleh berkomentar; hanya penulisnya yang boleh menghapus komentarnya
       if (!before && after) return after.by === user.id;
       return !!before && !after && before.by === user.id;
+    case 'wfBriefItems': {
+      if (user.role === 'admin') return true;
+      const it = after || before;
+      if (!it) return false;
+      const card = (state.wfCards || []).find((c) => c.id === it.cardId);
+      return !!card && (card.pic === user.id || (Array.isArray(card.workers) && card.workers.indexOf(user.id) >= 0));
+    }
     case 'wfCards': {
       if (user.role === 'admin') return true;
       // Ilustrator: hanya kartu yang melibatkan dirinya (PIC atau pengerja)

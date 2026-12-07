@@ -285,7 +285,7 @@ function getDefaultMarkets() {
 
 function ensureStateShape(state) {
   if (!Array.isArray(state.targets)) state.targets = [];
-  ['wfStages', 'wfCards', 'wfComments', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
+  ['wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
   // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
   state.kpis = (state.kpis || []).filter((k) => k && k.v === 2);
   if (!state.marketByDate) state.marketByDate = {};
@@ -391,7 +391,7 @@ function saveLocalState() {
    - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
    ========================================================================== */
 
-const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'freelancers'];
+const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'freelancers'];
 const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
@@ -2583,6 +2583,10 @@ function renderMarketConfigList() {
         <div class="form-group" style="grid-column: span 1;"><label class="form-label">Ikon</label><input class="input cfg-icon" maxlength="4" value="${escapeHTML(mk.icon || '')}" placeholder="🛒" /></div>
         <div class="form-group" style="grid-column: span 3;"><label class="form-label">Nama Market</label><input class="input cfg-name" value="${escapeHTML(mk.name)}" placeholder="Contoh: Ko-fi" /></div>
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Link Market</label><input class="input cfg-url" type="url" value="${escapeHTML(mk.url)}" placeholder="https://..." /></div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">📦 URL Penyimpanan file market ini (opsional)</label><input class="input cfg-storage" type="url" value="${escapeHTML(mk.storageUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec" /></div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Kata sandi penyimpanan</label>
+          <div style="display:flex; gap:6px;"><input class="input cfg-token" type="text" autocomplete="off" value="${escapeHTML(mk.storageToken || '')}" placeholder="SECRET di Storage.gs" style="flex:1" /><button type="button" class="btn btn-ghost btn-sm cfg-storage-test">Tes</button></div>
+          <div class="cfg-storage-msg section-subtitle"></div></div>
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Jenis Isian</label>
           <select class="select input cfg-type">
             ${Object.entries(MARKET_TYPES).map(([k, t]) => `<option value="${k}" ${mk.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}
@@ -2607,7 +2611,18 @@ function renderMarketConfigList() {
       mk.url = row.querySelector('.cfg-url').value.trim();
       mk.type = row.querySelector('.cfg-type').value;
       mk.ownerId = row.querySelector('.cfg-owner').value;
+      mk.storageUrl = row.querySelector('.cfg-storage').value.trim();
+      mk.storageToken = row.querySelector('.cfg-token').value.trim();
     };
+    row.querySelector('.cfg-storage-test').addEventListener('click', async () => {
+      sync();
+      const msg = row.querySelector('.cfg-storage-msg');
+      msg.textContent = 'Menguji…';
+      try {
+        const j = await storageCall(mk, { action: 'ping' });
+        msg.textContent = '✅ Tersambung. Folder: ' + (j.folder || 'siap');
+      } catch (err) { msg.textContent = '❌ ' + err.message; }
+    });
     row.querySelectorAll('input:not(.cfg-color), select').forEach((el) => el.addEventListener('input', () => {
       sync();
       row.querySelector('.market-config-top strong').textContent = mk.name || 'Market baru';
@@ -3131,6 +3146,7 @@ function renderAll() {
   renderWeeklyTasks();
   renderKPIs();
   renderWorkflow();
+  cvRefreshIfOpen();
   renderMarketAndNotes();
   renderRoutinesAndSettings();
 }
@@ -3213,6 +3229,7 @@ function wfCardEl(c) {
   const workers = (c.workers || []).map(wfPersonName).filter(Boolean);
   const links = (c.links || []).map((l) => `<a class="wf-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener">📂 ${escapeHTML(l.label || 'Buka')} ↗</a>`).join('');
   const overdue = c.due && c.due < getTodayISO() && !wfIsDoneStage(c.stageId);
+  const briefN = appState.wfBriefItems.filter((i) => i.cardId === c.id && i.type !== 'arrow').length;
   const el = document.createElement('div');
   el.className = 'wf-card';
   el.dataset.cardId = c.id;
@@ -3226,12 +3243,14 @@ function wfCardEl(c) {
     ${c.desc ? `<div class="wf-desc">${escapeHTML(c.desc)}</div>` : ''}
     ${links ? `<div class="wf-links">${links}</div>` : ''}
     <div class="wf-meta">
+      <button type="button" class="wf-brief-btn" title="Buka brief (kanvas)">🎨 Brief${briefN ? ` (${briefN})` : ''}</button>
       ${wfCommentsOf(c.id).length ? `<span class="wf-cmt-count" title="Komentar">💬 ${wfCommentsOf(c.id).length}</span>` : ''}
       ${c.due ? `<span class="wf-due ${overdue ? 'is-late' : ''}">⏰ ${escapeHTML(c.due)}</span>` : ''}
       ${c.pic ? `<span class="wf-pic" title="PIC: ${escapeHTML(wfPersonName(c.pic))}">PIC ${escapeHTML(wfPersonName(c.pic))}</span>` : ''}
       ${workers.length ? `<span class="wf-workers" title="Pengerja">🛠 ${workers.map(escapeHTML).join(', ')}</span>` : ''}
     </div>`;
   el.querySelector('.wf-card-title').addEventListener('click', () => openCardModal(c));
+  el.querySelector('.wf-brief-btn').addEventListener('click', () => openBrief(c));
   el.querySelectorAll('.wf-link').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
   return el;
 }
@@ -3438,6 +3457,8 @@ function openCardModal(existing = null, stageId = '') {
       <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea></div>
     <div class="form-group"><label class="form-label">Link file (satu per baris: Nama | https://…)</label>
       <textarea name="links" class="textarea" placeholder="Folder Drive | https://drive.google.com/…">${escapeHTML(links)}</textarea></div>
+    <div class="form-group"><div class="wf-up-row"><button type="button" id="wf-upload-btn" class="btn btn-secondary btn-sm">📎 Unggah file ke penyimpanan market</button><button type="button" id="wf-brief-open" class="btn btn-secondary btn-sm">🎨 Buka Brief</button></div>
+      <input type="file" id="wf-upload-input" multiple hidden /><div id="wf-upload-msg" class="section-subtitle"></div></div>
     ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}
     ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><input id="wf-cmt-input" class="input" placeholder="Tulis komentar…" autocomplete="off" /><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
   openEntityModal(existing ? 'Edit Kartu' : 'Tambah Kartu', html, (fd) => {
@@ -3477,11 +3498,47 @@ function openCardModal(existing = null, stageId = '') {
   }, existing && wfCanEdit(existing) ? () => {
     appState.wfCards = appState.wfCards.filter((c) => c.id !== existing.id);
     appState.wfComments = (appState.wfComments || []).filter((m) => m.cardId !== existing.id);
+    appState.wfBriefItems = (appState.wfBriefItems || []).filter((m) => m.cardId !== existing.id);
     syncToCloudIfConfigured();
     renderWorkflow();
     showToast('Kartu dihapus');
   } : null);
   if (existing) wfWireComments(existing);
+  wfWireUpload(existing);
+}
+
+function wfWireUpload(card) {
+  const btn = document.getElementById('wf-upload-btn');
+  const input = document.getElementById('wf-upload-input');
+  const msg = document.getElementById('wf-upload-msg');
+  const briefBtn = document.getElementById('wf-brief-open');
+  if (!btn) return;
+  if (briefBtn) {
+    if (!card) briefBtn.classList.add('hidden');
+    else briefBtn.addEventListener('click', () => { closeEntityModal(); openBrief(card); });
+  }
+  btn.addEventListener('click', () => {
+    const form = document.getElementById('entity-form');
+    const mid = form.querySelector('[name=marketId]').value;
+    const mk = getMarkets().find((m) => m.id === mid);
+    if (!mk || !mk.storageUrl) { msg.textContent = 'Pilih Market yang sudah punya penyimpanan dulu (Pengaturan → Market → URL Penyimpanan).'; return; }
+    input.click();
+  });
+  input.addEventListener('change', async () => {
+    const form = document.getElementById('entity-form');
+    const mid = form.querySelector('[name=marketId]').value;
+    const title = form.querySelector('[name=title]').value.trim() || 'Umum';
+    const area = form.querySelector('[name=links]');
+    for (const f of [...input.files]) {
+      msg.textContent = `Mengunggah ${f.name}…`;
+      try {
+        const up = await uploadToMarket(mid, f, title);
+        area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + `${up.name} | ${up.url}`;
+        msg.textContent = `✅ ${up.name} terunggah. Klik Simpan agar tautannya tersimpan di kartu.`;
+      } catch (err) { msg.textContent = '❌ ' + err.message; }
+    }
+    input.value = '';
+  });
 }
 
 function wfWireComments(card) {
@@ -3562,6 +3619,432 @@ function openFreelancerModal() {
     renderWorkflow();
   }));
 }
+
+/* ==========================================================================
+   v34 — Penyimpanan per market + Brief kanvas (ala Milanote)
+   ========================================================================== */
+
+const STORAGE_MAX_BYTES = 18 * 1024 * 1024;
+
+async function storageCall(mk, payload) {
+  if (!mk || !mk.storageUrl) throw new Error('Market ini belum punya URL penyimpanan (Pengaturan → Market).');
+  let res;
+  try {
+    res = await fetch(mk.storageUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: mk.storageToken || '', ...payload }),
+      redirect: 'follow',
+    });
+  } catch (err) {
+    throw new Error('Tidak bisa terhubung ke penyimpanan. Cek URL dan koneksi.');
+  }
+  let j;
+  try { j = await res.json(); } catch (err) { throw new Error('Balasan penyimpanan tidak valid. Cek URL deployment.'); }
+  if (!j.ok) throw new Error(j.error || 'Penyimpanan menolak permintaan.');
+  return j;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('File tidak bisa dibaca.'));
+    r.readAsDataURL(file);
+  });
+}
+
+async function uploadToMarket(marketId, file, folder) {
+  const mk = getMarkets().find((m) => m.id === marketId);
+  if (!mk || !mk.storageUrl) throw new Error('Pilih market yang sudah punya penyimpanan (Pengaturan → Market).');
+  if (file.size > STORAGE_MAX_BYTES) throw new Error(`${file.name}: lebih dari 18 MB. Unggah lewat Drive lalu tempel linknya.`);
+  const data = await fileToBase64(file);
+  return storageCall(mk, { action: 'upload', name: file.name || 'file', mime: file.type || 'application/octet-stream', folder, data });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Gambar tidak bisa dibuka.'));
+    img.src = src;
+  });
+}
+
+/** Perkecil gambar untuk disimpan langsung di data (tanpa penyimpanan market) */
+async function compressForInline(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    let max = 720, q = 0.7;
+    for (let i = 0; i < 6; i++) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/jpeg', q);
+      if (out.length <= 90000) return { src: out, w: c.width, h: c.height };
+      max = Math.round(max * 0.8); q = Math.max(0.45, q - 0.06);
+    }
+    throw new Error('Gambar terlalu detail untuk disimpan langsung. Isi URL penyimpanan market atau pakai link Drive.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- Kanvas ---------- */
+const CV_COLORS = ['#fff3a8', '#ffd6e0', '#cfeaff', '#d6f5d6', '#e6dcff', '#ffffff'];
+let cv = null;
+
+function cvItems() { return appState.wfBriefItems.filter((i) => i.cardId === cv.card.id); }
+function cvItem(id) { return appState.wfBriefItems.find((i) => i.id === id); }
+function cvCanEdit() { return wfCanEdit(cv.card); }
+function cvSave() { syncToCloudIfConfigured(); }
+
+function openBrief(card) {
+  if (cv) closeBrief();
+  const ov = document.createElement('div');
+  ov.className = 'cv-overlay';
+  ov.id = 'cv-overlay';
+  const edit = wfCanEdit(card);
+  ov.innerHTML = `
+    <div class="cv-bar">
+      <strong class="cv-title">🎨 ${escapeHTML(card.title)}</strong>
+      ${edit ? `<button type="button" class="btn btn-secondary btn-sm" data-act="note">＋ Catatan</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="image">🖼 Gambar</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="arrow">↗ Panah</button>
+      <span class="cv-colors">${CV_COLORS.map((c) => `<button type="button" class="cv-swatch" data-color="${c}" style="background:${c}" title="Warna catatan"></button>`).join('')}</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="del">🗑 Hapus</button>` : '<span class="section-subtitle">Hanya lihat (kamu tidak terlibat di kartu ini)</span>'}
+      <span class="cv-spacer"></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="zoomout">−</button>
+      <span class="cv-zoom">100%</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="zoomin">＋</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="fit">⤢</button>
+      <button type="button" class="btn btn-primary btn-sm" data-act="close">✕ Tutup</button>
+    </div>
+    <div class="cv-hint" id="cv-hint"></div>
+    <div class="cv-viewport" id="cv-viewport"><div class="cv-world" id="cv-world"><svg class="cv-svg" id="cv-svg" width="1" height="1"><defs><marker id="cv-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs></svg><div class="cv-items" id="cv-items"></div></div></div>
+    <input type="file" id="cv-file" accept="image/*" multiple hidden />`;
+  document.body.appendChild(ov);
+  document.body.classList.add('cv-open');
+  cv = { card, ov, panX: 40, panY: 40, scale: 1, selected: null, mode: '', arrowFrom: null, busy: false, pointers: new Map() };
+  ov.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => cvAction(b.dataset.act)));
+  ov.querySelectorAll('.cv-swatch').forEach((b) => b.addEventListener('click', () => cvSetColor(b.dataset.color)));
+  ov.querySelector('#cv-file').addEventListener('change', (e) => { cvAddFiles([...e.target.files]); e.target.value = ''; });
+  cvWireViewport();
+  document.addEventListener('keydown', cvKey);
+  document.addEventListener('paste', cvPaste);
+  cvRender();
+  cvFit(true);
+}
+
+function closeBrief() {
+  if (!cv) return;
+  document.removeEventListener('keydown', cvKey);
+  document.removeEventListener('paste', cvPaste);
+  cv.ov.remove();
+  document.body.classList.remove('cv-open');
+  cv = null;
+  renderWorkflow();
+}
+
+function cvHint(t) { const h = document.getElementById('cv-hint'); if (h) { h.textContent = t || ''; h.classList.toggle('on', !!t); } }
+
+function cvApplyTransform() {
+  const w = document.getElementById('cv-world');
+  if (!w) return;
+  w.style.transform = `translate(${cv.panX}px, ${cv.panY}px) scale(${cv.scale})`;
+  const z = cv.ov.querySelector('.cv-zoom');
+  if (z) z.textContent = Math.round(cv.scale * 100) + '%';
+}
+
+function cvZoomAt(factor, cx, cy) {
+  const vp = document.getElementById('cv-viewport').getBoundingClientRect();
+  const px = cx - vp.left, py = cy - vp.top;
+  const ns = Math.min(3, Math.max(0.2, cv.scale * factor));
+  const k = ns / cv.scale;
+  cv.panX = px - (px - cv.panX) * k;
+  cv.panY = py - (py - cv.panY) * k;
+  cv.scale = ns;
+  cvApplyTransform();
+}
+
+function cvFit(initial) {
+  const items = cvItems().filter((i) => i.type !== 'arrow');
+  const vp = document.getElementById('cv-viewport').getBoundingClientRect();
+  if (!items.length) { cv.scale = 1; cv.panX = 40; cv.panY = 40; cvApplyTransform(); if (initial) cvHint(cvCanEdit() ? 'Kanvas kosong: klik dua kali untuk catatan, atau tempel (Ctrl+V) / tambah gambar.' : 'Brief ini masih kosong.'); return; }
+  const minX = Math.min(...items.map((i) => i.x)), minY = Math.min(...items.map((i) => i.y));
+  const maxX = Math.max(...items.map((i) => i.x + i.w)), maxY = Math.max(...items.map((i) => i.y + i.h));
+  const s = Math.min(1.2, Math.max(0.2, Math.min((vp.width - 80) / (maxX - minX), (vp.height - 80) / (maxY - minY))));
+  cv.scale = s; cv.panX = 40 - minX * s; cv.panY = 40 - minY * s;
+  cvApplyTransform();
+}
+
+function cvRender() {
+  if (!cv) return;
+  const wrap = document.getElementById('cv-items');
+  const svg = document.getElementById('cv-svg');
+  const edit = cvCanEdit();
+  wrap.innerHTML = '';
+  cvItems().filter((i) => i.type !== 'arrow').forEach((it) => {
+    const el = document.createElement('div');
+    el.className = `cv-item cv-${it.type}`;
+    el.dataset.id = it.id;
+    el.style.cssText = `left:${it.x}px; top:${it.y}px; width:${it.w}px; height:${it.h}px;`;
+    if (it.type === 'note') {
+      el.style.background = it.color || CV_COLORS[0];
+      el.innerHTML = `<div class="cv-grip" title="Tahan untuk memindahkan">⋮⋮</div><textarea class="cv-text" ${edit ? '' : 'readonly'} placeholder="Tulis catatan…"></textarea>`;
+      const ta = el.querySelector('textarea');
+      ta.value = it.text || '';
+      let timer = null;
+      ta.addEventListener('input', () => { it.text = ta.value; clearTimeout(timer); timer = setTimeout(cvSave, 700); });
+      ta.addEventListener('blur', () => { clearTimeout(timer); if (it.text !== undefined) cvSave(); });
+      ta.addEventListener('focus', () => cvSelect(it.id));
+    } else {
+      el.innerHTML = `<img class="cv-img" draggable="false" alt="" referrerpolicy="no-referrer" src="${escapeHTML(it.src || '')}" />${it.link ? `<a class="cv-link" href="${escapeHTML(it.link)}" target="_blank" rel="noopener" title="Buka file asli">↗</a>` : ''}`;
+    }
+    if (edit) el.insertAdjacentHTML('beforeend', '<div class="cv-resize" title="Ubah ukuran"></div>');
+    wrap.appendChild(el);
+  });
+  cvRenderArrows(svg);
+  cvMarkSelection();
+  cvApplyTransform();
+}
+
+function cvEdgePoint(it, tx, ty) {
+  const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const k = Math.min((it.w / 2) / (Math.abs(dx) || 1e-9), (it.h / 2) / (Math.abs(dy) || 1e-9));
+  return { x: cx + dx * k, y: cy + dy * k };
+}
+
+function cvRenderArrows(svg) {
+  [...svg.querySelectorAll('.cv-arrow')].forEach((n) => n.remove());
+  cvItems().filter((i) => i.type === 'arrow').forEach((a) => {
+    const A = cvItem(a.from), B = cvItem(a.to);
+    if (!A || !B) return;
+    const ac = { x: A.x + A.w / 2, y: A.y + A.h / 2 }, bc = { x: B.x + B.w / 2, y: B.y + B.h / 2 };
+    const p1 = cvEdgePoint(A, bc.x, bc.y), p2 = cvEdgePoint(B, ac.x, ac.y);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'cv-arrow');
+    g.dataset.id = a.id;
+    g.innerHTML = `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" class="cv-arrow-hit" /><line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" class="cv-arrow-line" marker-end="url(#cv-head)" />`;
+    svg.appendChild(g);
+    g.addEventListener('pointerdown', (e) => { e.stopPropagation(); cvSelect(a.id); });
+  });
+}
+
+function cvMarkSelection() {
+  document.querySelectorAll('#cv-items .cv-item').forEach((el) => el.classList.toggle('selected', el.dataset.id === cv.selected));
+  document.querySelectorAll('#cv-svg .cv-arrow').forEach((el) => el.classList.toggle('selected', el.dataset.id === cv.selected));
+  document.querySelectorAll('#cv-items .cv-item.cv-from').forEach((el) => el.classList.remove('cv-from'));
+  if (cv.arrowFrom) { const f = document.querySelector(`#cv-items .cv-item[data-id="${cv.arrowFrom}"]`); if (f) f.classList.add('cv-from'); }
+}
+
+function cvSelect(id) { cv.selected = id; cvMarkSelection(); }
+
+function cvSetColor(color) {
+  const it = cv.selected && cvItem(cv.selected);
+  if (!it || it.type !== 'note' || !cvCanEdit()) return;
+  it.color = color; cvSave(); cvRender();
+}
+
+function cvToWorld(clientX, clientY) {
+  const vp = document.getElementById('cv-viewport').getBoundingClientRect();
+  return { x: (clientX - vp.left - cv.panX) / cv.scale, y: (clientY - vp.top - cv.panY) / cv.scale };
+}
+
+function cvNewId() { return uid('bf'); }
+
+function cvAddNote(x, y) {
+  if (!cvCanEdit()) return;
+  const it = { id: cvNewId(), cardId: cv.card.id, type: 'note', x: Math.round(x), y: Math.round(y), w: 220, h: 150, text: '', color: CV_COLORS[0] };
+  appState.wfBriefItems.push(it);
+  cvSave(); cvHint(''); cvRender(); cvSelect(it.id);
+  const ta = document.querySelector(`#cv-items .cv-item[data-id="${it.id}"] textarea`);
+  if (ta) ta.focus();
+}
+
+async function cvAddFiles(files, at) {
+  if (!cvCanEdit()) return;
+  const imgs = files.filter((f) => f.type.startsWith('image/'));
+  if (!imgs.length) { showToast('Hanya gambar yang bisa ditaruh di kanvas. File lain: unggah lewat kartu.'); return; }
+  const vp = document.getElementById('cv-viewport').getBoundingClientRect();
+  const base = at || cvToWorld(vp.left + vp.width / 2 - 140, vp.top + vp.height / 2 - 100);
+  let n = 0;
+  for (const f of imgs) {
+    try {
+      cvHint('Menambahkan gambar…');
+      let src, link = '', w, h;
+      const mk = cv.card.marketId && getMarkets().find((m) => m.id === cv.card.marketId);
+      if (mk && mk.storageUrl) {
+        const up = await uploadToMarket(mk.id, f, cv.card.title);
+        src = up.thumb; link = up.url;
+        const img = await loadImage(URL.createObjectURL(f));
+        w = img.naturalWidth; h = img.naturalHeight;
+      } else {
+        const inl = appState.wfBriefItems.filter((i) => i.cardId === cv.card.id && i.type === 'image' && (i.src || '').startsWith('data:')).length;
+        if (inl >= 8) throw new Error('Sudah 8 gambar kecil di brief ini. Isi URL penyimpanan market agar bisa lebih banyak.');
+        ({ src, w, h } = await compressForInline(f));
+      }
+      const k = Math.min(1, 300 / w);
+      const it = { id: cvNewId(), cardId: cv.card.id, type: 'image', x: Math.round(base.x + n * 24), y: Math.round(base.y + n * 24), w: Math.round(w * k), h: Math.round(h * k), src, link };
+      appState.wfBriefItems.push(it);
+      n++;
+      cvSave(); cvRender(); cvSelect(it.id);
+    } catch (err) { showToast(err.message || 'Gagal menambah gambar'); }
+  }
+  cvHint('');
+}
+
+function cvPaste(e) {
+  if (!cv || !cvCanEdit()) return;
+  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+  const files = [...(e.clipboardData ? e.clipboardData.files : [])];
+  if (files.length) { e.preventDefault(); cvAddFiles(files); }
+}
+
+function cvDeleteSelected() {
+  if (!cv.selected || !cvCanEdit()) return;
+  const id = cv.selected;
+  appState.wfBriefItems = appState.wfBriefItems.filter((i) => i.id !== id && !(i.type === 'arrow' && (i.from === id || i.to === id)));
+  cv.selected = null; cvSave(); cvRender();
+}
+
+function cvKey(e) {
+  if (!cv) return;
+  const typing = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+  if (e.key === 'Escape') { if (cv.mode) { cv.mode = ''; cv.arrowFrom = null; cvHint(''); cvMarkSelection(); } else if (!typing) closeBrief(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); cvDeleteSelected(); }
+}
+
+function cvAction(act) {
+  const vp = document.getElementById('cv-viewport').getBoundingClientRect();
+  if (act === 'close') return closeBrief();
+  if (act === 'note') { const p = cvToWorld(vp.left + vp.width / 2 - 110, vp.top + vp.height / 2 - 75); return cvAddNote(p.x, p.y); }
+  if (act === 'image') return document.getElementById('cv-file').click();
+  if (act === 'arrow') { cv.mode = 'arrow'; cv.arrowFrom = null; cvHint('Panah: klik objek asal, lalu klik objek tujuan. Esc untuk batal.'); return; }
+  if (act === 'del') return cvDeleteSelected();
+  if (act === 'zoomin') return cvZoomAt(1.2, vp.left + vp.width / 2, vp.top + vp.height / 2);
+  if (act === 'zoomout') return cvZoomAt(1 / 1.2, vp.left + vp.width / 2, vp.top + vp.height / 2);
+  if (act === 'fit') return cvFit();
+}
+
+function cvWireViewport() {
+  const vp = document.getElementById('cv-viewport');
+  vp.addEventListener('wheel', (e) => { e.preventDefault(); cvZoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY); }, { passive: false });
+  vp.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.cv-item') || e.target.closest('.cv-arrow')) return;
+    const p = cvToWorld(e.clientX, e.clientY); cvAddNote(p.x - 110, p.y - 20);
+  });
+  vp.addEventListener('dragover', (e) => e.preventDefault());
+  vp.addEventListener('drop', (e) => { e.preventDefault(); const p = cvToWorld(e.clientX, e.clientY); cvAddFiles([...e.dataTransfer.files], p); });
+  vp.addEventListener('pointerdown', cvPointerDown);
+}
+
+function cvPointerDown(e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  const itemEl = e.target.closest('.cv-item');
+  const edit = cvCanEdit();
+  if (e.target.closest('.cv-link')) return;
+  // mode panah
+  if (cv.mode === 'arrow' && itemEl) {
+    e.preventDefault();
+    const id = itemEl.dataset.id;
+    if (!cv.arrowFrom) { cv.arrowFrom = id; cvMarkSelection(); cvHint('Sekarang klik objek tujuan.'); return; }
+    if (cv.arrowFrom !== id) {
+      const exists = cvItems().some((i) => i.type === 'arrow' && i.from === cv.arrowFrom && i.to === id);
+      if (!exists) appState.wfBriefItems.push({ id: cvNewId(), cardId: cv.card.id, type: 'arrow', from: cv.arrowFrom, to: id });
+      cvSave();
+    }
+    cv.mode = ''; cv.arrowFrom = null; cvHint(''); cvRender(); return;
+  }
+  // geser / ubah ukuran objek
+  if (itemEl && edit) {
+    const it = cvItem(itemEl.dataset.id);
+    cvSelect(it.id);
+    const onGrip = e.target.closest('.cv-grip') || it.type === 'image';
+    const onResize = e.target.closest('.cv-resize');
+    if (onGrip || onResize) { e.preventDefault(); cvStartItemDrag(e, it, itemEl, onResize ? 'resize' : 'move'); }
+    return;
+  }
+  if (itemEl) { cvSelect(itemEl.dataset.id); return; }
+  // latar: geser kanvas / pinch
+  cv.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cv.pointers.size === 1) { cv.selected = null; cvMarkSelection(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  cvStartPan(e);
+}
+
+function cvStartPan(e) {
+  const vp = document.getElementById('cv-viewport');
+  let last = new Map(cv.pointers);
+  const move = (ev) => {
+    if (!cv.pointers.has(ev.pointerId)) return;
+    ev.preventDefault();
+    const prev = last.get(ev.pointerId) || { x: ev.clientX, y: ev.clientY };
+    cv.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (cv.pointers.size >= 2) {
+      const [a, b] = [...cv.pointers.values()];
+      const [pa, pb] = [...last.values()];
+      const d1 = Math.hypot(a.x - b.x, a.y - b.y), d0 = Math.hypot(pa.x - pb.x, pa.y - pb.y) || d1;
+      cvZoomAt(d1 / d0, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      cv.panX += ((a.x + b.x) - (pa.x + pb.x)) / 2; cv.panY += ((a.y + b.y) - (pa.y + pb.y)) / 2;
+      cvApplyTransform();
+    } else {
+      cv.panX += ev.clientX - prev.x; cv.panY += ev.clientY - prev.y; cvApplyTransform();
+    }
+    last = new Map(cv.pointers);
+  };
+  const up = (ev) => {
+    cv.pointers.delete(ev.pointerId);
+    if (!cv.pointers.size) {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+    }
+  };
+  if (cv.pointers.size === 1) {
+    document.addEventListener('pointermove', move, { passive: false });
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  }
+  void vp;
+}
+
+function cvStartItemDrag(e, it, el, kind) {
+  dragActive = true;
+  const sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.y, ow = it.w, oh = it.h;
+  const move = (ev) => {
+    ev.preventDefault();
+    const dx = (ev.clientX - sx) / cv.scale, dy = (ev.clientY - sy) / cv.scale;
+    if (kind === 'move') { it.x = Math.round(ox + dx); it.y = Math.round(oy + dy); el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; }
+    else {
+      it.w = Math.max(80, Math.round(ow + dx));
+      it.h = it.type === 'image' ? Math.max(40, Math.round(it.w * (oh / ow))) : Math.max(60, Math.round(oh + dy));
+      el.style.width = it.w + 'px'; el.style.height = it.h + 'px';
+    }
+    cvRenderArrows(document.getElementById('cv-svg'));
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+    dragActive = false; cvSave(); cvMarkSelection();
+    if (dragPendingRender) { const f = dragPendingRender; dragPendingRender = null; f(); }
+  };
+  document.addEventListener('pointermove', move, { passive: false });
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+/** Dipanggil setelah sinkron: segarkan kanvas yang terbuka bila tidak sedang diedit */
+function cvRefreshIfOpen() {
+  if (!cv || dragActive) return;
+  const a = document.activeElement;
+  if (a && a.classList && a.classList.contains('cv-text')) return;
+  if (!appState.wfCards.some((c) => c.id === cv.card.id)) { closeBrief(); return; }
+  cv.card = appState.wfCards.find((c) => c.id === cv.card.id);
+  cvRender();
+}
+
 
 /* ==========================================================================
    Modals (Add / Edit Entities)

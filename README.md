@@ -69,6 +69,11 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v34
+- **Penyimpanan per market:** skrip `Storage.gs` dipasang di akun Google tiap market (file masuk ke Drive market itu). Isi "URL Penyimpanan" dan "Kata sandi" di Pengaturan → Market (ada tombol Tes). Di kartu ada tombol "📎 Unggah file" yang mengunggah ke market kartu itu dan menaruh tautannya di kartu (maks ± 18 MB; lebih besar → link Drive).
+- **Brief kanvas ala Milanote** di tiap kartu (tombol 🎨 Brief): kanvas bebas dengan geser/zoom (roda mouse, pinch di HP), catatan berwarna, gambar (unggah, tempel Ctrl+V, seret), dan panah antar objek yang ikut bergerak. Gambar masuk ke penyimpanan market kartu; tanpa penyimpanan, gambar diperkecil & disimpan langsung (maks 8 per brief). Tersinkron per objek; yang tidak terlibat di kartu hanya bisa melihat.
+- Code.gs v22 (koleksi `wfBriefItems`). **Perlu deploy ulang Apps Script utama; Storage.gs dipasang terpisah per market.**
+
 ### v33
 - **Komentar di kartu Workflow** untuk komunikasi PIC dan tim produksi (tiap komentar bisa dihapus penulisnya; Koordinator semua). Jumlah 💬 tampil di kartu.
 - **Opsi Layanan** (PNGTuber, VTuber, Ilustrasi, Emote, Lainnya + teks sendiri) dengan filter layanan di papan.
