@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v18)
+ * Studio Task Hub — Google Apps Script Backend (v19)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
