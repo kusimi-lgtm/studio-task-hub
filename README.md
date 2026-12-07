@@ -69,6 +69,9 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v35
+- Kolom **Catatan Hari Ini** dan **Challenge / Pembelajaran** punya tombol ⤢ di pojok kanan atas untuk diperbesar (menyesuaikan isi, maks 70% layar) dan ⤡ untuk dikecilkan.
+
 ### v34
 - **Penyimpanan per market:** skrip `Storage.gs` dipasang di akun Google tiap market (file masuk ke Drive market itu). Isi "URL Penyimpanan" dan "Kata sandi" di Pengaturan → Market (ada tombol Tes). Di kartu ada tombol "📎 Unggah file" yang mengunggah ke market kartu itu dan menaruh tautannya di kartu (maks ± 18 MB; lebih besar → link Drive).
 - **Brief kanvas ala Milanote** di tiap kartu (tombol 🎨 Brief): kanvas bebas dengan geser/zoom (roda mouse, pinch di HP), catatan berwarna, gambar (unggah, tempel Ctrl+V, seret), dan panah antar objek yang ikut bergerak. Gambar masuk ke penyimpanan market kartu; tanpa penyimpanan, gambar diperkecil & disimpan langsung (maks 8 per brief). Tersinkron per objek; yang tidak terlibat di kartu hanya bisa melihat.

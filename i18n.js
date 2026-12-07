@@ -184,6 +184,8 @@
     'Panah: klik objek asal, lalu klik objek tujuan. Esc untuk batal.': 'Arrow: click the source object, then the target. Esc to cancel.',
     'Sekarang klik objek tujuan.': 'Now click the target object.',
     'Buka brief (kanvas)': 'Open brief (canvas)',
+    'Perbesar': 'Expand',
+    'Kecilkan': 'Collapse',
     '📌 Task Harian': '📌 Daily Tasks',
     '🗓️ Task Mingguan': '🗓️ Weekly Tasks',
     '🎯 Target & KPI': '🎯 Targets & KPIs',

@@ -2028,3 +2028,10 @@ body.cv-open { overflow:hidden; }
 .cv-arrow.selected .cv-arrow-line { stroke:#4f7cff; stroke-width:3.5; }
 .cv-arrow.selected { color:#4f7cff; }
 @media (max-width:640px){ .cv-title{ max-width:100%; flex-basis:100%; } .cv-bar{ gap:4px; } }
+
+/* ===== v35 textarea bisa diperbesar ===== */
+.ta-wrap { position:relative; }
+.ta-wrap > .textarea { width:100%; box-sizing:border-box; padding-right:34px; }
+.ta-expand { position:absolute; right:6px; top:6px; width:26px; height:26px; border-radius:8px; border:1px solid rgba(127,127,127,.35); background:rgba(127,127,127,.15); color:var(--text-primary); cursor:pointer; font-size:.95rem; line-height:1; padding:0; opacity:.8; }
+.ta-expand:hover { opacity:1; background:rgba(127,127,127,.28); }
+.ta-wrap.is-expanded > .textarea { min-height:260px; resize:vertical; }

@@ -4046,6 +4046,40 @@ function cvRefreshIfOpen() {
 }
 
 
+/* v35 — Tombol perbesar/kecilkan untuk kolom Catatan & Challenge */
+function setupExpandableTextareas() {
+  ['side-notes', 'side-challenge', 'daily-notes-input', 'daily-challenge-input'].forEach((id) => {
+    const ta = document.getElementById(id);
+    if (!ta || ta.dataset.expandReady) return;
+    ta.dataset.expandReady = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'ta-wrap';
+    ta.parentNode.insertBefore(wrap, ta);
+    wrap.appendChild(ta);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ta-expand';
+    btn.title = 'Perbesar';
+    btn.setAttribute('aria-label', 'Perbesar');
+    btn.textContent = '⤢';
+    wrap.appendChild(btn);
+    const fit = () => {
+      ta.style.height = 'auto';
+      const max = Math.round(window.innerHeight * 0.7);
+      ta.style.height = Math.min(max, Math.max(260, ta.scrollHeight + 8)) + 'px';
+    };
+    btn.addEventListener('click', () => {
+      const on = !wrap.classList.contains('is-expanded');
+      wrap.classList.toggle('is-expanded', on);
+      btn.textContent = on ? '⤡' : '⤢';
+      btn.title = on ? 'Kecilkan' : 'Perbesar';
+      btn.setAttribute('aria-label', btn.title);
+      if (on) fit(); else ta.style.height = '';
+    });
+    ta.addEventListener('input', () => { if (wrap.classList.contains('is-expanded')) fit(); });
+  });
+}
+
 /* ==========================================================================
    Modals (Add / Edit Entities)
    ========================================================================== */
@@ -5186,6 +5220,7 @@ async function init() {
   document.getElementById('add-daily-btn').addEventListener('click', () => openDailyModal());
   document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
   document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
+  setupExpandableTextareas();
   document.getElementById('add-target-btn').addEventListener('click', () => openTargetModal());
   document.getElementById('wf-add-card-btn').addEventListener('click', () => openCardModal());
   document.getElementById('wf-add-stage-btn').addEventListener('click', () => openStageModal());
