@@ -69,6 +69,12 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v33
+- **Komentar di kartu Workflow** untuk komunikasi PIC dan tim produksi (tiap komentar bisa dihapus penulisnya; Koordinator semua). Jumlah 💬 tampil di kartu.
+- **Opsi Layanan** (PNGTuber, VTuber, Ilustrasi, Emote, Lainnya + teks sendiri) dengan filter layanan di papan.
+- Link file di kartu berupa tombol berwarna; versi aset dinaikkan agar CSS lama tidak tertahan cache.
+- Code.gs v21 (koleksi `wfComments`). **Perlu deploy ulang Apps Script.**
+
 ### v32
 - **Workflow Studio (papan ala Trello)** tepat di bawah Task Harian: tahap/kolom bisa ditambah, diubah nama, dihapus sendiri; kartu punya market (opsional), PIC (memastikan update), pengerja (tim + daftar freelance), deadline, dan link file. Geser kartu (urutan & antar kolom) serta kolom lewat titik ⋮⋮, bisa dengan sentuhan.
 - **Daftar Freelance** (tombol 👥) yang bisa diisi Koordinator/Admin dan dipilih sebagai pengerja.

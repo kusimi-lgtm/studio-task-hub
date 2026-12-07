@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v20)
+ * Studio Task Hub — Google Apps Script Backend (v21)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -29,7 +29,7 @@ const SHEET_NAMES = {
 // Satu sel Google Sheets maksimal 50.000 karakter, jadi data dipecah per baris.
 const CHUNK_SIZE = 40000;
 
-const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'freelancers'];
+const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'freelancers'];
 const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 /* ------------------------------------------------------------------------ */
@@ -323,6 +323,10 @@ function canWrite(state, user, change) {
     case 'wfStages':
     case 'freelancers':
       return user.role === 'admin'; // tahap & daftar freelance: Koordinator (di atas) dan Admin
+    case 'wfComments':
+      // Semua anggota boleh berkomentar; hanya penulisnya yang boleh menghapus komentarnya
+      if (!before && after) return after.by === user.id;
+      return !!before && !after && before.by === user.id;
     case 'wfCards': {
       if (user.role === 'admin') return true;
       // Ilustrator: hanya kartu yang melibatkan dirinya (PIC atau pengerja)

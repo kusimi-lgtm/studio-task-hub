@@ -285,7 +285,7 @@ function getDefaultMarkets() {
 
 function ensureStateShape(state) {
   if (!Array.isArray(state.targets)) state.targets = [];
-  ['wfStages', 'wfCards', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
+  ['wfStages', 'wfCards', 'wfComments', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
   // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
   state.kpis = (state.kpis || []).filter((k) => k && k.v === 2);
   if (!state.marketByDate) state.marketByDate = {};
@@ -391,7 +391,7 @@ function saveLocalState() {
    - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
    ========================================================================== */
 
-const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'freelancers'];
+const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'freelancers'];
 const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
@@ -3142,6 +3142,19 @@ function renderAll() {
    ========================================================================== */
 
 const WF_DEFAULT_STAGES = ['Antrian', 'Sketsa', 'Lineart & Warna', 'Revisi', 'Selesai'];
+const WF_SERVICES = [
+  { id: 'pngtuber', label: 'PNGTuber', icon: '🐸' },
+  { id: 'vtuber', label: 'VTuber', icon: '🎭' },
+  { id: 'ilustrasi', label: 'Ilustrasi', icon: '🎨' },
+  { id: 'emote', label: 'Emote', icon: '😀' },
+  { id: 'lainnya', label: 'Lainnya', icon: '✨' },
+];
+function wfServiceLabel(c) {
+  const sv = WF_SERVICES.find((x) => x.id === c.service);
+  if (!sv) return '';
+  return `${sv.icon} ${sv.id === 'lainnya' && c.serviceOther ? c.serviceOther : sv.label}`;
+}
+let wfService = 'all';
 let wfMarket = 'all';
 let wfMine = false;
 
@@ -3185,6 +3198,7 @@ function wfCanEdit(card) {
 function wfVisibleCards(stageId) {
   return wfCardsOf(stageId).filter((c) => {
     if (wfMarket !== 'all' && (c.marketId || '') !== (wfMarket === 'none' ? '' : wfMarket)) return false;
+    if (wfService !== 'all' && (c.service || '') !== wfService) return false;
     if (wfMine && !wfInvolves(c, currentUser.id)) return false;
     return true;
   });
@@ -3207,10 +3221,12 @@ function wfCardEl(c) {
       ${wfCanEdit(c) ? orderButtonsHTML() : ''}
       <button type="button" class="wf-card-title">${escapeHTML(c.title)}</button>
     </div>
+    ${c.service ? `<span class="wf-service">${escapeHTML(wfServiceLabel(c))}</span>` : ''}
     ${mk ? `<span class="wf-market" style="--mk:${escapeHTML(mk.color || '#999')}">${mk.icon || '🛒'} ${escapeHTML(mk.name)}</span>` : ''}
     ${c.desc ? `<div class="wf-desc">${escapeHTML(c.desc)}</div>` : ''}
     ${links ? `<div class="wf-links">${links}</div>` : ''}
     <div class="wf-meta">
+      ${wfCommentsOf(c.id).length ? `<span class="wf-cmt-count" title="Komentar">💬 ${wfCommentsOf(c.id).length}</span>` : ''}
       ${c.due ? `<span class="wf-due ${overdue ? 'is-late' : ''}">⏰ ${escapeHTML(c.due)}</span>` : ''}
       ${c.pic ? `<span class="wf-pic" title="PIC: ${escapeHTML(wfPersonName(c.pic))}">PIC ${escapeHTML(wfPersonName(c.pic))}</span>` : ''}
       ${workers.length ? `<span class="wf-workers" title="Pengerja">🛠 ${workers.map(escapeHTML).join(', ')}</span>` : ''}
@@ -3218,6 +3234,10 @@ function wfCardEl(c) {
   el.querySelector('.wf-card-title').addEventListener('click', () => openCardModal(c));
   el.querySelectorAll('.wf-link').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
   return el;
+}
+
+function wfCommentsOf(cardId) {
+  return (appState.wfComments || []).filter((m) => m.cardId === cardId).sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 
 function wfIsDoneStage(stageId) {
@@ -3233,6 +3253,7 @@ function renderWorkflow() {
   document.querySelectorAll('.manage-only').forEach((b) => b.classList.toggle('hidden', !canManageBoard()));
 
   renderChips('wf-market-filters', [{ key: 'all', label: 'Semua' }, ...getMarkets().map((m) => ({ key: m.id, label: `${m.icon || '🛒'} ${m.name}` })), { key: 'none', label: '🌐 Umum' }], wfMarket, (k) => { wfMarket = k; renderWorkflow(); });
+  renderChips('wf-service-filters', [{ key: 'all', label: 'Semua layanan' }, ...WF_SERVICES.map((v) => ({ key: v.id, label: `${v.icon} ${v.label}` }))], wfService, (k) => { wfService = k; renderWorkflow(); });
   document.getElementById('wf-mine').checked = wfMine;
 
   board.innerHTML = '';
@@ -3400,6 +3421,12 @@ function openCardModal(existing = null, stageId = '') {
         <select name="marketId" class="select">${marketOptions(existing ? existing.marketId : wfMarket !== 'all' && wfMarket !== 'none' ? wfMarket : '')}</select></div>
     </div>
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Layanan</label>
+        <select name="service" class="select"><option value="">-- Belum dipilih --</option>${WF_SERVICES.map((v) => `<option value="${v.id}" ${existing && existing.service === v.id ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('')}</select></div>
+      <div class="form-group"><label class="form-label">Layanan lainnya (jika "Lainnya")</label>
+        <input name="serviceOther" class="input" value="${existing ? escapeHTML(existing.serviceOther || '') : ''}" placeholder="Contoh: Logo" /></div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
       <div class="form-group"><label class="form-label">PIC (memastikan update)</label>
         <select name="pic" class="select">${(appState.users || []).map((u) => `<option value="${escapeHTML(u.id)}" ${(existing ? existing.pic : currentUser.id) === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}</select></div>
       <div class="form-group"><label class="form-label">⏰ Deadline</label>
@@ -3411,7 +3438,8 @@ function openCardModal(existing = null, stageId = '') {
       <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea></div>
     <div class="form-group"><label class="form-label">Link file (satu per baris: Nama | https://…)</label>
       <textarea name="links" class="textarea" placeholder="Folder Drive | https://drive.google.com/…">${escapeHTML(links)}</textarea></div>
-    ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}`;
+    ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}
+    ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><input id="wf-cmt-input" class="input" placeholder="Tulis komentar…" autocomplete="off" /><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
   openEntityModal(existing ? 'Edit Kartu' : 'Tambah Kartu', html, (fd) => {
     if (!editable) return;
     const parsed = fd.get('links').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -3426,6 +3454,8 @@ function openCardModal(existing = null, stageId = '') {
       desc: fd.get('desc').trim(),
       stageId: fd.get('stageId'),
       marketId: fd.get('marketId') || '',
+      service: fd.get('service') || '',
+      serviceOther: (fd.get('serviceOther') || '').trim(),
       pic: fd.get('pic'),
       due: fd.get('due') || '',
       workers: fd.getAll('workers'),
@@ -3446,10 +3476,43 @@ function openCardModal(existing = null, stageId = '') {
     showToast('Kartu disimpan');
   }, existing && wfCanEdit(existing) ? () => {
     appState.wfCards = appState.wfCards.filter((c) => c.id !== existing.id);
+    appState.wfComments = (appState.wfComments || []).filter((m) => m.cardId !== existing.id);
     syncToCloudIfConfigured();
     renderWorkflow();
     showToast('Kartu dihapus');
   } : null);
+  if (existing) wfWireComments(existing);
+}
+
+function wfWireComments(card) {
+  const list = document.getElementById('wf-cmt-list');
+  const input = document.getElementById('wf-cmt-input');
+  const send = document.getElementById('wf-cmt-send');
+  if (!list || !input || !send) return;
+  const fmt = (t) => new Date(t).toLocaleString(uiLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const draw = () => {
+    const items = wfCommentsOf(card.id);
+    list.innerHTML = items.length ? items.map((m) => `
+      <div class="wf-cmt ${m.by === currentUser.id ? 'mine' : ''}">
+        <div class="wf-cmt-head"><strong>${escapeHTML(wfPersonName(m.by) || m.by)}</strong><span>${fmt(m.at)}</span>
+          ${m.by === currentUser.id || isKoordinator() ? `<button type="button" class="wf-cmt-del" data-id="${escapeHTML(m.id)}" title="Hapus komentar">✕</button>` : ''}</div>
+        <div class="wf-cmt-text">${escapeHTML(m.text)}</div></div>`).join('') : '<p class="section-subtitle">Belum ada komentar.</p>';
+    list.querySelectorAll('.wf-cmt-del').forEach((b) => b.addEventListener('click', () => {
+      appState.wfComments = appState.wfComments.filter((m) => m.id !== b.dataset.id);
+      syncToCloudIfConfigured(); draw(); renderWorkflow();
+    }));
+    list.scrollTop = list.scrollHeight;
+  };
+  const post = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    appState.wfComments.push({ id: uid('cm'), cardId: card.id, by: currentUser.id, at: Date.now(), text });
+    input.value = '';
+    syncToCloudIfConfigured(); draw(); renderWorkflow();
+  };
+  send.addEventListener('click', post);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); post(); } });
+  draw();
 }
 
 function openStageModal(existing = null) {
