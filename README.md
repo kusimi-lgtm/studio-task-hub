@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v31
+- **Target bisa diciutkan** (tombol ▾/▸ atau klik judul Target) + "Ciutkan semua / Buka semua"; pilihan diingat per perangkat.
+- **Timeline jadi kalender bulanan:** tiap hari menampilkan jumlah task, kepadatan warna, dan deadline KPI 🎯. Hari kerja yang masih kosong ditandai garis putus-putus "kosong" beserta jumlahnya. Klik tanggal untuk melihat/menjadwalkan task hari itu. Task rutin otomatis tidak dihitung agar slot kosong yang sebenarnya terlihat.
+
 ### v30 — Target → KPI → Task
 - **Alur baru:** Koordinator membuat **Target** (kategori Produksi / Marketing / Finansial / SDM, per market, atau target Pemasukan $) → **KPI** (PIC + deadline, bisa dibuat dari dalam Target atau langsung lalu dihubungkan) → **Task** (dibuat dari KPI, boleh dilempar ke Admin/Ilustrator, boleh diberi tanggal → muncul di Task Harian).
 - **Progres otomatis**, tidak diketik: KPI selesai bila semua task tercentang; KPI selesai menambah progres Target; target Pemasukan terisi dari Laporan Market.

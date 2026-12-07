@@ -18,6 +18,19 @@
 
   /* Teks persis → English */
   const D = {
+    '▾ Ciutkan semua': '▾ Collapse all',
+    '▸ Buka semua': '▸ Expand all',
+    'Ciutkan / buka': 'Collapse / expand',
+    'Kalender task dan deadline KPI. Hari yang masih kosong bisa kamu isi untuk mengejar KPI.': 'Calendar of tasks and KPI deadlines. Empty days can be filled to chase your KPIs.',
+    'kosong': 'free',
+    'kosong (bisa diisi)': 'free (can be filled)',
+    '1 task': '1 task',
+    '2–3': '2–3',
+    '4+': '4+',
+    '🎯 deadline KPI': '🎯 KPI deadline',
+    'Bulan sebelumnya': 'Previous month',
+    'Bulan berikutnya': 'Next month',
+    'Kembali ke bulan ini': 'Back to this month',
     'Rangkuman KPI dan task untuk satu minggu: deadline yang jatuh minggu ini, task terjadwal, dan apa yang sudah selesai.': 'Weekly summary of KPIs and tasks: deadlines this week, scheduled tasks and what is done.',
     '+ Target': '+ Target',
     '+ KPI': '+ KPI',
@@ -424,6 +437,7 @@
 
   /* Pola untuk teks dinamis */
   const P = [
+    [/^(\d+) hari kerja kosong di bulan ini$/, (m) => `${m[1]} free workdays this month`],
     [/^([▸▾]) Task \((\d+)\)$/, (m) => `${m[1]} Tasks (${m[2]})`],
     [/^KPI selesai:$/, () => 'KPIs done:'],
     [/^pemasukan \((\d+)%\)$/, (m) => `income (${m[1]}%)`],

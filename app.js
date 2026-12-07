@@ -873,6 +873,80 @@ function promoteScheduledTasks() {
 
 let tlDate = null;
 let tlFilter = 'all';
+let tlMonth = null; // 'YYYY-MM' bulan yang tampil di kalender
+
+function setTlDate(iso) {
+  tlDate = iso;
+  tlMonth = iso.slice(0, 7);
+}
+
+/** Task yang dihitung untuk kepadatan kalender (rutin otomatis tidak dihitung supaya terlihat slot yang benar-benar kosong) */
+function calTasksFor(dateISO) {
+  return tlItemsFor(dateISO)
+    .filter(({ t, kind }) => kind !== 'routine' && !t.isRoutine)
+    .filter(({ t }) => tlFilter === 'all' || t.assignee === currentUser.id);
+}
+
+function calKpiDeadlines(dateISO) {
+  return (appState.kpis || []).filter((k) => k.deadline === dateISO && kpiVisible(k) && (tlFilter === 'all' || k.pic === currentUser.id));
+}
+
+function renderCalendar() {
+  const grid = document.getElementById('tl-calendar');
+  if (!grid) return;
+  const today = getTodayISO();
+  if (!tlMonth) tlMonth = (tlDate || today).slice(0, 7);
+  const [y, m] = tlMonth.split('-').map(Number);
+  document.getElementById('cal-label').textContent = new Date(y, m - 1, 1).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' });
+
+  const first = `${tlMonth}-01`;
+  const start = weekStartOf(first);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const last = `${tlMonth}-${String(daysInMonth).padStart(2, '0')}`;
+  const weeks = Math.ceil(((new Date(last) - new Date(start)) / 86400000 + 1) / 7);
+
+  let html = '';
+  for (let i = 0; i < 7; i++) {
+    const wd = new Date(2024, 0, 1 + i).toLocaleDateString(uiLocale(), { weekday: 'short' });
+    html += `<div class="cal-dow">${escapeHTML(wd)}</div>`;
+  }
+  let emptyAhead = 0;
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = addDaysISO(start, i);
+    const inMonth = d.slice(0, 7) === tlMonth;
+    const dow = i % 7; // 0 = Senin
+    const weekend = dow >= 5;
+    const tasks = calTasksFor(d);
+    const done = tasks.filter(({ t }) => t.done).length;
+    const kpis = calKpiDeadlines(d);
+    const future = d >= today;
+    const isEmpty = !tasks.length;
+    if (inMonth && future && isEmpty && !weekend) emptyAhead++;
+    const load = tasks.length >= 4 ? 'load-3' : tasks.length >= 2 ? 'load-2' : tasks.length === 1 ? 'load-1' : 'load-0';
+    const cls = ['cal-day', load, inMonth ? '' : 'out', weekend ? 'weekend' : '', d === today ? 'today' : '', d === tlDate ? 'selected' : '', future && isEmpty && inMonth && !weekend ? 'free' : ''].filter(Boolean).join(' ');
+    const kchips = kpis.slice(0, 2).map((k) => {
+      const st = kpiStats(k).status;
+      return `<span class="cal-kpi kst-${st}" title="${escapeHTML(k.title)}">🎯 ${escapeHTML(k.title)}</span>`;
+    }).join('') + (kpis.length > 2 ? `<span class="cal-more">+${kpis.length - 2} KPI</span>` : '');
+    const count = tasks.length
+      ? `<span class="cal-count">${future && d > today ? '📅' : done === tasks.length ? '✅' : '⬜'} ${d > today ? tasks.length : `${done}/${tasks.length}`}</span>`
+      : (future && inMonth && !weekend ? '<span class="cal-free-label">kosong</span>' : '');
+    html += `<button type="button" class="${cls}" data-date="${d}" aria-label="${escapeHTML(fmtUIDate(d))}">
+      <span class="cal-num">${Number(d.slice(8))}</span>${count}<div class="cal-kpis">${kchips}</div></button>`;
+  }
+  grid.innerHTML = html;
+  grid.querySelectorAll('.cal-day').forEach((b) =>
+    b.addEventListener('click', () => {
+      setTlDate(b.dataset.date);
+      renderTimeline();
+      document.getElementById('tl-day-label').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    })
+  );
+  document.getElementById('cal-legend').innerHTML =
+    `<span><i class="lg lg-free"></i> kosong (bisa diisi)</span><span><i class="lg lg-1"></i> 1 task</span><span><i class="lg lg-2"></i> 2–3</span><span><i class="lg lg-3"></i> 4+</span><span>🎯 deadline KPI</span>` +
+    (emptyAhead ? `<strong class="cal-empty-note">${emptyAhead} hari kerja kosong di bulan ini</strong>` : '');
+}
+
 
 function tlItemsFor(dateISO) {
   const today = getTodayISO();
@@ -893,7 +967,9 @@ function renderTimeline() {
   if (!vp || !currentUser) return;
   const today = getTodayISO();
   if (!tlDate) tlDate = today;
+  if (!tlMonth) tlMonth = tlDate.slice(0, 7);
   document.getElementById('tl-date').value = tlDate;
+  renderCalendar();
   renderRoleFilterPills('tl-role-filters', tlFilter, (key) => {
     tlFilter = key;
     renderTimeline();
@@ -954,7 +1030,7 @@ function renderTimeline() {
     .join('');
   up.querySelectorAll('.tl-up-date').forEach((b) =>
     b.addEventListener('click', () => {
-      tlDate = b.dataset.date;
+      setTlDate(b.dataset.date);
       renderTimeline();
       document.getElementById('tl-day-label').scrollIntoView({ behavior: 'smooth' });
     })
@@ -1979,6 +2055,10 @@ let kpiCatFilter = 'all';
 let wkMarketFilter = 'all';
 let wkWeekStart = null;
 const kpiOpen = new Set();
+const tgCollapsed = new Set(JSON.parse((() => { try { return localStorage.getItem('studio-tg-collapsed') || '[]'; } catch (e) { return '[]'; } })()));
+function saveTgCollapsed() {
+  try { localStorage.setItem('studio-tg-collapsed', JSON.stringify([...tgCollapsed])); } catch (e) { /* abaikan */ }
+}
 
 function marketFilterOptions() {
   return [
@@ -2081,6 +2161,7 @@ function targetCardEl(tg) {
   card.className = `tk-target kst-${ts.status}`;
   card.innerHTML = `
     <div class="tk-target-head">
+      <button type="button" class="tg-toggle" aria-expanded="${!tgCollapsed.has(tg.id)}" title="Ciutkan / buka">${tgCollapsed.has(tg.id) ? '▸' : '▾'}</button>
       <span class="kpi-mark">${meta.mark}</span>
       <div class="kpi-row-main">
         <div class="tk-target-title">🎯 ${escapeHTML(tg.title)}</div>
@@ -2108,6 +2189,16 @@ function targetCardEl(tg) {
   const list = ts.kpis.filter((k) => matchesKpiFilters(k));
   if (!list.length) box.innerHTML = `<div class="kt-empty">${ts.kpis.length ? 'Tidak ada KPI untuk filter ini.' : 'Belum ada KPI di target ini.'}</div>`;
   list.forEach((k) => box.appendChild(kpiRowEl(k)));
+  box.classList.toggle('hidden', tgCollapsed.has(tg.id));
+  card.classList.toggle('is-collapsed', tgCollapsed.has(tg.id));
+  const toggle = () => {
+    if (tgCollapsed.has(tg.id)) tgCollapsed.delete(tg.id);
+    else tgCollapsed.add(tg.id);
+    saveTgCollapsed();
+    renderKPIs();
+  };
+  card.querySelector('.tg-toggle').addEventListener('click', toggle);
+  card.querySelector('.tk-target-title').addEventListener('click', toggle);
   card.querySelector('.tg-edit')?.addEventListener('click', () => openTargetModal(tg));
   card.querySelector('.tg-add-kpi')?.addEventListener('click', () => openKPIModal(null, tg.id));
   return card;
@@ -2124,6 +2215,11 @@ function renderKPIs() {
   document.getElementById('add-target-btn').classList.toggle('hidden', !koor);
   document.getElementById('add-kpi-btn').classList.toggle('hidden', !koor);
   document.getElementById('add-market-quick-btn').classList.toggle('hidden', !koor);
+  const visibleTargets = (appState.targets || []).filter((tg) => targetVisible(tg));
+  const allCollapsed = visibleTargets.length > 0 && visibleTargets.every((tg) => tgCollapsed.has(tg.id));
+  const colBtn = document.getElementById('tg-collapse-all');
+  colBtn.classList.toggle('hidden', !visibleTargets.length);
+  colBtn.textContent = allCollapsed ? '▸ Buka semua' : '▾ Ciutkan semua';
   renderChips('kpi-market-filters', marketFilterOptions(), kpiMarketFilter, (k) => { kpiMarketFilter = k; renderKPIs(); });
   renderChips('kpi-cat-filters', [{ key: 'all', label: 'Semua Kategori' }, ...KPI_CATEGORIES.map((c) => ({ key: c.id, label: `${c.icon} ${c.label}` }))], kpiCatFilter, (k) => { kpiCatFilter = k; renderKPIs(); });
 
@@ -4018,12 +4114,21 @@ async function init() {
 
   // Timeline
   document.getElementById('tl-date').addEventListener('change', (e) => {
-    tlDate = e.target.value || getTodayISO();
+    setTlDate(e.target.value || getTodayISO());
     renderTimeline();
   });
-  document.getElementById('tl-prev').addEventListener('click', () => { tlDate = addDaysISO(tlDate || getTodayISO(), -1); renderTimeline(); });
-  document.getElementById('tl-next').addEventListener('click', () => { tlDate = addDaysISO(tlDate || getTodayISO(), 1); renderTimeline(); });
-  document.getElementById('tl-today').addEventListener('click', () => { tlDate = getTodayISO(); renderTimeline(); });
+  document.getElementById('tl-prev').addEventListener('click', () => { setTlDate(addDaysISO(tlDate || getTodayISO(), -1)); renderTimeline(); });
+  document.getElementById('tl-next').addEventListener('click', () => { setTlDate(addDaysISO(tlDate || getTodayISO(), 1)); renderTimeline(); });
+  document.getElementById('tl-today').addEventListener('click', () => { setTlDate(getTodayISO()); renderTimeline(); });
+  const shiftMonth = (n) => {
+    const [yy, mm] = (tlMonth || getTodayISO().slice(0, 7)).split('-').map(Number);
+    const dt = new Date(yy, mm - 1 + n, 1);
+    tlMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    renderCalendar();
+  };
+  document.getElementById('cal-prev').addEventListener('click', () => shiftMonth(-1));
+  document.getElementById('cal-next').addEventListener('click', () => shiftMonth(1));
+  document.getElementById('cal-label').addEventListener('click', () => { setTlDate(getTodayISO()); renderTimeline(); });
   document.getElementById('tl-add-btn').addEventListener('click', () => {
     const d = tlDate && tlDate > getTodayISO() ? tlDate : addDaysISO(getTodayISO(), 1);
     openWeeklyModal(null, null, '', d);
@@ -4162,6 +4267,13 @@ async function init() {
   document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
   document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
   document.getElementById('add-target-btn').addEventListener('click', () => openTargetModal());
+  document.getElementById('tg-collapse-all').addEventListener('click', () => {
+    const vis = (appState.targets || []).filter((tg) => targetVisible(tg));
+    const all = vis.every((tg) => tgCollapsed.has(tg.id));
+    vis.forEach((tg) => (all ? tgCollapsed.delete(tg.id) : tgCollapsed.add(tg.id)));
+    saveTgCollapsed();
+    renderKPIs();
+  });
   document.getElementById('add-market-quick-btn').addEventListener('click', () => openMarketQuickModal());
   document.getElementById('wk-prev').addEventListener('click', () => { wkWeekStart = addDaysISO(wkWeekStart || weekStartOf(getTodayISO()), -7); renderWeeklyTasks(); });
   document.getElementById('wk-next').addEventListener('click', () => { wkWeekStart = addDaysISO(wkWeekStart || weekStartOf(getTodayISO()), 7); renderWeeklyTasks(); });
