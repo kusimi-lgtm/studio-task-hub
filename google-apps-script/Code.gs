@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Google Apps Script Backend (v19)
+ * Studio Task Hub — Google Apps Script Backend (v20)
  *
  * Cara pasang:
  * 1. Buka Google Spreadsheet → Extensions → Apps Script.
@@ -29,7 +29,7 @@ const SHEET_NAMES = {
 // Satu sel Google Sheets maksimal 50.000 karakter, jadi data dipecah per baris.
 const CHUNK_SIZE = 40000;
 
-const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const ARRAY_COLLECTIONS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'freelancers'];
 const MAP_COLLECTIONS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 /* ------------------------------------------------------------------------ */
@@ -46,6 +46,48 @@ function getOrCreateSheet(ss, name, headers) {
 }
 
 function readFullState(ss) {
+  const cached = readStateCache();
+  if (cached) return cached;
+  const st = readFullStateFromSheet(ss);
+  if (st) writeStateCache(st);
+  return st;
+}
+
+function readStateCache() {
+  try {
+    const c = CacheService.getScriptCache();
+    const n = Number(c.get('st_n') || 0);
+    if (!n) return null;
+    const keys = [];
+    for (let i = 0; i < n; i++) keys.push('st_' + i);
+    const got = c.getAll(keys);
+    let json = '';
+    for (let i = 0; i < n; i++) {
+      if (got['st_' + i] === undefined) return null;
+      json += got['st_' + i];
+    }
+    return JSON.parse(json);
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeStateCache(state) {
+  try {
+    const c = CacheService.getScriptCache();
+    const json = JSON.stringify(state);
+    const size = 90000;
+    const put = {};
+    let n = 0;
+    for (let i = 0; i < json.length; i += size, n++) put['st_' + n] = json.slice(i, i + size);
+    put.st_n = String(n);
+    c.putAll(put, 21600);
+  } catch (err) {
+    try { CacheService.getScriptCache().remove('st_n'); } catch (e) {}
+  }
+}
+
+function readFullStateFromSheet(ss) {
   const sheet = getOrCreateSheet(ss, SHEET_NAMES.STATE, ['key', 'json_value', 'updated_at']);
   const rows = sheet.getDataRange().getValues();
   const chunks = [];
@@ -73,6 +115,7 @@ function writeFullState(ss, state) {
   }
   sheet.clearContents();
   sheet.getRange(1, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
+  writeStateCache(state);
 }
 
 function writeReadableViews(ss, state) {
@@ -188,6 +231,14 @@ function getEntry(state, coll, key) {
   return null;
 }
 
+function itemExists(state, k) {
+  const parts = splitKey(k);
+  if (ARRAY_COLLECTIONS.indexOf(parts.coll) >= 0) {
+    return (state[parts.coll] || []).some((x) => x && x.id === parts.key);
+  }
+  return !!(state[parts.coll] && Object.prototype.hasOwnProperty.call(state[parts.coll], parts.key));
+}
+
 function applyChange(state, change) {
   const parts = splitKey(change.k);
   const coll = parts.coll;
@@ -269,6 +320,16 @@ function canWrite(state, user, change) {
     case 'passwordLog':
       // Catatan riwayat: anggota hanya boleh menambah catatan untuk dirinya sendiri
       return !before && !!after && after.userId === user.id && after.by === user.id;
+    case 'wfStages':
+    case 'freelancers':
+      return user.role === 'admin'; // tahap & daftar freelance: Koordinator (di atas) dan Admin
+    case 'wfCards': {
+      if (user.role === 'admin') return true;
+      // Ilustrator: hanya kartu yang melibatkan dirinya (PIC atau pengerja)
+      const mine = (it) => it.pic === user.id || (Array.isArray(it.workers) && it.workers.indexOf(user.id) >= 0);
+      const items = [before, after].filter(Boolean);
+      return items.length > 0 && items.every(mine);
+    }
     case 'markets':
       return false; // tambah / ubah market khusus Koordinator
     case 'marketByDate': {
@@ -374,7 +435,9 @@ function handleRequest(ss, payload) {
     if (!seeded && !payload.firstSync) {
       changes.forEach((c) => {
         if (!c || typeof c.k !== 'string' || c.k.indexOf(':') < 0) return;
-        if (canWrite(state, user, c)) {
+        if (c.ifAbsent && itemExists(state, c.k)) {
+          rejected++; // sudah ada di server: jangan ditimpa
+        } else if (canWrite(state, user, c)) {
           applyChange(state, c);
           applied++;
         } else {

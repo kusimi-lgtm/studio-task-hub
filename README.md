@@ -69,6 +69,13 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v32
+- **Workflow Studio (papan ala Trello)** tepat di bawah Task Harian: tahap/kolom bisa ditambah, diubah nama, dihapus sendiri; kartu punya market (opsional), PIC (memastikan update), pengerja (tim + daftar freelance), deadline, dan link file. Geser kartu (urutan & antar kolom) serta kolom lewat titik ⋮⋮, bisa dengan sentuhan.
+- **Daftar Freelance** (tombol 👥) yang bisa diisi Koordinator/Admin dan dipilih sebagai pengerja.
+- **Perbaikan bug centang hilang antar perangkat:** perangkat yang belum menarik data (HP lama dibuka) membuat ulang task rutin kosong lalu menimpa versi yang sudah dicentang. Kini task otomatis dikirim dengan penanda "hanya jika belum ada" dan server menolak menimpa.
+- **Refresh lebih cepat:** Code.gs (v20) menyimpan salinan data di cache, jadi sinkron tidak perlu membaca sheet setiap kali.
+- Code.gs v20: koleksi `wfStages`, `wfCards`, `freelancers` + hak akses (Ilustrator hanya kartu yang melibatkannya). **Perlu deploy ulang Apps Script.**
+
 ### v31
 - **Target bisa diciutkan** (tombol ▾/▸ atau klik judul Target) + "Ciutkan semua / Buka semua"; pilihan diingat per perangkat.
 - **Timeline jadi kalender bulanan:** tiap hari menampilkan jumlah task, kepadatan warna, dan deadline KPI 🎯. Hari kerja yang masih kosong ditandai garis putus-putus "kosong" beserta jumlahnya. Klik tanggal untuk melihat/menjadwalkan task hari itu. Task rutin otomatis tidak dihitung agar slot kosong yang sebenarnya terlihat.

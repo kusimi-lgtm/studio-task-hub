@@ -285,6 +285,7 @@ function getDefaultMarkets() {
 
 function ensureStateShape(state) {
   if (!Array.isArray(state.targets)) state.targets = [];
+  ['wfStages', 'wfCards', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
   // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
   state.kpis = (state.kpis || []).filter((k) => k && k.v === 2);
   if (!state.marketByDate) state.marketByDate = {};
@@ -390,7 +391,7 @@ function saveLocalState() {
    - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
    ========================================================================== */
 
-const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets'];
+const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'freelancers'];
 const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
@@ -428,7 +429,13 @@ function entriesOf(state) {
 function diffEntries(prev, cur) {
   const changes = [];
   Object.keys(cur).forEach((k) => {
-    if (prev[k] !== cur[k]) changes.push({ k, v: JSON.parse(cur[k]) });
+    if (prev[k] !== cur[k]) {
+      const c = { k, v: JSON.parse(cur[k]) };
+      // Task yang dibuat otomatis (rutin / salinan jadwal) tidak boleh menimpa versi server
+      // yang mungkin sudah dicentang di perangkat lain.
+      if (prev[k] === undefined && /^dailyTasks:(rt_|sch_)/.test(k)) c.ifAbsent = true;
+      changes.push(c);
+    }
   });
   Object.keys(prev).forEach((k) => {
     if (!(k in cur)) changes.push({ k, del: true });
@@ -1362,6 +1369,7 @@ function closeDrawer() {
 
 function switchTab(tabName) {
   activeTab = tabName;
+  if (tabName === 'workflow') renderWorkflow();
   document.querySelectorAll('.drawer-item, .side-item').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tabName);
   });
@@ -3122,8 +3130,373 @@ function renderAll() {
   renderDailyTasks();
   renderWeeklyTasks();
   renderKPIs();
+  renderWorkflow();
   renderMarketAndNotes();
   renderRoutinesAndSettings();
+}
+
+/* ==========================================================================
+   v32 — Workflow Studio (papan seperti Trello)
+   Tahap (kolom) bisa ditambah sendiri; kartu punya market (opsional), PIC, pengerja
+   (tim + daftar freelance). Geser kartu / kolom lewat handle ⋮⋮.
+   ========================================================================== */
+
+const WF_DEFAULT_STAGES = ['Antrian', 'Sketsa', 'Lineart & Warna', 'Revisi', 'Selesai'];
+let wfMarket = 'all';
+let wfMine = false;
+
+function canManageBoard() {
+  return currentUser && (currentUser.role === 'koordinator' || currentUser.role === 'admin');
+}
+
+function wfEnsureStages() {
+  if (appState.wfStages.length || currentUser.role !== 'koordinator') return;
+  WF_DEFAULT_STAGES.forEach((title, i) => {
+    appState.wfStages.push({ id: `stg_default_${i + 1}`, title, order: i + 1 });
+  });
+  syncToCloudIfConfigured();
+}
+
+function wfStagesSorted() {
+  return appState.wfStages.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+}
+
+function wfCardsOf(stageId) {
+  return appState.wfCards
+    .filter((c) => c.stageId === stageId)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+}
+
+function wfPersonName(id) {
+  const u = userById(id);
+  if (u) return u.name;
+  const f = (appState.freelancers || []).find((x) => x.id === id);
+  return f ? f.name : '';
+}
+
+function wfInvolves(card, id) {
+  return card.pic === id || (card.workers || []).includes(id);
+}
+
+function wfCanEdit(card) {
+  return canManageBoard() || wfInvolves(card, currentUser.id);
+}
+
+function wfVisibleCards(stageId) {
+  return wfCardsOf(stageId).filter((c) => {
+    if (wfMarket !== 'all' && (c.marketId || '') !== (wfMarket === 'none' ? '' : wfMarket)) return false;
+    if (wfMine && !wfInvolves(c, currentUser.id)) return false;
+    return true;
+  });
+}
+
+function wfInitials(name) {
+  return (name || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+}
+
+function wfCardEl(c) {
+  const mk = c.marketId ? getMarkets().find((m) => m.id === c.marketId) : null;
+  const workers = (c.workers || []).map(wfPersonName).filter(Boolean);
+  const links = (c.links || []).map((l) => `<a class="wf-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener">🔗 ${escapeHTML(l.label || 'Link')}</a>`).join('');
+  const overdue = c.due && c.due < getTodayISO() && !wfIsDoneStage(c.stageId);
+  const el = document.createElement('div');
+  el.className = 'wf-card';
+  el.dataset.cardId = c.id;
+  el.innerHTML = `
+    <div class="wf-card-top">
+      ${wfCanEdit(c) ? orderButtonsHTML() : ''}
+      <button type="button" class="wf-card-title">${escapeHTML(c.title)}</button>
+    </div>
+    ${mk ? `<span class="wf-market" style="--mk:${escapeHTML(mk.color || '#999')}">${mk.icon || '🛒'} ${escapeHTML(mk.name)}</span>` : ''}
+    ${c.desc ? `<div class="wf-desc">${escapeHTML(c.desc)}</div>` : ''}
+    ${links ? `<div class="wf-links">${links}</div>` : ''}
+    <div class="wf-meta">
+      ${c.due ? `<span class="wf-due ${overdue ? 'is-late' : ''}">⏰ ${escapeHTML(c.due)}</span>` : ''}
+      ${c.pic ? `<span class="wf-pic" title="PIC: ${escapeHTML(wfPersonName(c.pic))}">PIC ${escapeHTML(wfPersonName(c.pic))}</span>` : ''}
+      ${workers.length ? `<span class="wf-workers" title="Pengerja">🛠 ${workers.map(escapeHTML).join(', ')}</span>` : ''}
+    </div>`;
+  el.querySelector('.wf-card-title').addEventListener('click', () => openCardModal(c));
+  return el;
+}
+
+function wfIsDoneStage(stageId) {
+  const sorted = wfStagesSorted();
+  return sorted.length > 1 && sorted[sorted.length - 1].id === stageId;
+}
+
+function renderWorkflow() {
+  const board = document.getElementById('wf-board');
+  if (!board || !currentUser) return;
+  if (dragActive) { dragPendingRender = renderWorkflow; return; }
+  wfEnsureStages();
+  document.querySelectorAll('.manage-only').forEach((b) => b.classList.toggle('hidden', !canManageBoard()));
+
+  renderChips('wf-market-filters', [{ key: 'all', label: 'Semua' }, ...getMarkets().map((m) => ({ key: m.id, label: `${m.icon || '🛒'} ${m.name}` })), { key: 'none', label: '🌐 Umum' }], wfMarket, (k) => { wfMarket = k; renderWorkflow(); });
+  document.getElementById('wf-mine').checked = wfMine;
+
+  board.innerHTML = '';
+  const stages = wfStagesSorted();
+  if (!stages.length) {
+    board.innerHTML = '<div class="empty-state">Belum ada tahap. Koordinator / Admin bisa menambahkan lewat tombol "+ Tahap".</div>';
+    return;
+  }
+  stages.forEach((st) => {
+    const col = document.createElement('div');
+    col.className = 'wf-col';
+    col.dataset.stageId = st.id;
+    const cards = wfVisibleCards(st.id);
+    col.innerHTML = `
+      <div class="wf-col-head">
+        ${canManageBoard() ? orderButtonsHTML().replace('drag-handle', 'drag-handle wf-stage-handle') : ''}
+        <button type="button" class="wf-col-title" ${canManageBoard() ? '' : 'disabled'}>${escapeHTML(st.title)}</button>
+        <span class="wf-count">${cards.length}</span>
+      </div>
+      <div class="wf-cards"></div>
+      <button type="button" class="wf-add-in">+ Tambah kartu</button>`;
+    const list = col.querySelector('.wf-cards');
+    cards.forEach((c) => list.appendChild(wfCardEl(c)));
+    col.querySelector('.wf-col-title').addEventListener('click', () => openStageModal(st));
+    col.querySelector('.wf-add-in').addEventListener('click', () => openCardModal(null, st.id));
+    board.appendChild(col);
+    wfWireCardDrags(col);
+  });
+  board.querySelectorAll('.wf-stage-handle').forEach((h) => wfWireStageDrag(h));
+}
+
+/* ---------- Geser kartu: antar kolom & urutan ---------- */
+function wfWireCardDrags(col) {
+  col.querySelectorAll('.wf-card').forEach((el) => {
+    const handle = el.querySelector('.drag-handle');
+    if (!handle) return;
+    handle.addEventListener('pointerdown', (e) => wfStartDrag(e, el, 'card'));
+  });
+}
+
+function wfWireStageDrag(handle) {
+  const el = handle.closest('.wf-col');
+  handle.addEventListener('pointerdown', (e) => wfStartDrag(e, el, 'stage'));
+}
+
+function wfStartDrag(e, el, kind) {
+  if (e.button !== undefined && e.button !== 0) return;
+  e.preventDefault();
+  const board = document.getElementById('wf-board');
+  const rect = el.getBoundingClientRect();
+  const grabX = e.clientX - rect.left, grabY = e.clientY - rect.top;
+  const ghost = el.cloneNode(true);
+  ghost.classList.add('wf-ghost');
+  ghost.style.width = rect.width + 'px';
+  ghost.style.left = rect.left + 'px';
+  ghost.style.top = rect.top + 'px';
+  document.body.appendChild(ghost);
+  const placeholder = document.createElement('div');
+  placeholder.className = kind === 'card' ? 'wf-placeholder' : 'wf-placeholder wf-placeholder-col';
+  placeholder.style.height = rect.height + 'px';
+  placeholder.style.width = kind === 'stage' ? rect.width + 'px' : '';
+  el.after(placeholder);
+  el.classList.add('wf-hidden');
+  dragActive = true;
+  document.body.classList.add('wf-dragging');
+  let lastX = e.clientX, lastY = e.clientY, raf = null;
+  const pid = e.pointerId;
+
+  const position = () => {
+    ghost.style.left = lastX - grabX + 'px';
+    ghost.style.top = lastY - grabY + 'px';
+    if (kind === 'card') {
+      const cols = [...board.querySelectorAll('.wf-col')];
+      let target = cols.find((c) => { const r = c.getBoundingClientRect(); return lastX >= r.left && lastX <= r.right; });
+      if (!target) target = lastX < cols[0].getBoundingClientRect().left ? cols[0] : cols[cols.length - 1];
+      const list = target.querySelector('.wf-cards');
+      const others = [...list.querySelectorAll('.wf-card:not(.wf-hidden)')];
+      const before = others.find((o) => { const r = o.getBoundingClientRect(); return lastY < r.top + r.height / 2; });
+      if (before) { if (placeholder.nextSibling !== before) list.insertBefore(placeholder, before); }
+      else if (list.lastElementChild !== placeholder) list.appendChild(placeholder);
+    } else {
+      const others = [...board.querySelectorAll('.wf-col:not(.wf-hidden)')];
+      const before = others.find((o) => { const r = o.getBoundingClientRect(); return lastX < r.left + r.width / 2; });
+      if (before) { if (placeholder.nextSibling !== before) board.insertBefore(placeholder, before); }
+      else if (board.lastElementChild !== placeholder) board.appendChild(placeholder);
+    }
+    // gulir otomatis di tepi
+    if (lastY < 70) window.scrollBy(0, -12); else if (lastY > window.innerHeight - 70) window.scrollBy(0, 12);
+    const br = board.getBoundingClientRect();
+    if (lastX < br.left + 50) board.scrollLeft -= 14; else if (lastX > Math.min(br.right, window.innerWidth) - 50) board.scrollLeft += 14;
+  };
+  const frame = () => { position(); raf = requestAnimationFrame(frame); };
+  raf = requestAnimationFrame(frame);
+
+  const onMove = (ev) => { if (ev.pointerId !== pid) return; ev.preventDefault(); lastX = ev.clientX; lastY = ev.clientY; };
+  const finish = (ev) => {
+    if (ev && ev.pointerId !== undefined && ev.pointerId !== pid) return;
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', finish);
+    document.removeEventListener('pointercancel', finish);
+    cancelAnimationFrame(raf);
+    wfCommitDrop(kind, el, placeholder);
+    ghost.remove();
+    document.body.classList.remove('wf-dragging');
+    dragActive = false;
+    renderWorkflow();
+  };
+  document.addEventListener('pointermove', onMove, { passive: false });
+  document.addEventListener('pointerup', finish);
+  document.addEventListener('pointercancel', finish);
+}
+
+/** Hanya kartu/kolom yang dipindah yang berubah: urutan pecahan di antara tetangganya */
+function wfMidOrder(prev, next) {
+  if (prev == null && next == null) return 1;
+  if (prev == null) return next - 1;
+  if (next == null) return prev + 1;
+  return (prev + next) / 2;
+}
+
+function wfCommitDrop(kind, el, placeholder) {
+  if (kind === 'card') {
+    const card = appState.wfCards.find((c) => c.id === el.dataset.cardId);
+    const col = placeholder.closest('.wf-col');
+    if (!card || !col) return;
+    const stageId = col.dataset.stageId;
+    const prevCard = (() => { let n = placeholder.previousElementSibling; while (n && (n.classList.contains('wf-hidden') || !n.dataset.cardId)) n = n.previousElementSibling; return n ? appState.wfCards.find((c) => c.id === n.dataset.cardId) : null; })();
+    const nextCard = (() => { let n = placeholder.nextElementSibling; while (n && (n.classList.contains('wf-hidden') || !n.dataset.cardId)) n = n.nextElementSibling; return n ? appState.wfCards.find((c) => c.id === n.dataset.cardId) : null; })();
+    const order = wfMidOrder(prevCard ? prevCard.order : null, nextCard ? nextCard.order : null);
+    if (card.stageId === stageId && card.order === order) return;
+    card.stageId = stageId;
+    card.order = order;
+    if (wfIsDoneStage(stageId)) card.doneAt = Date.now(); else delete card.doneAt;
+  } else {
+    const st = appState.wfStages.find((s) => s.id === el.dataset.stageId);
+    if (!st) return;
+    const nb = (dir) => { let n = placeholder[dir]; while (n && (n.classList.contains('wf-hidden') || !n.dataset.stageId)) n = n[dir]; return n ? appState.wfStages.find((s) => s.id === n.dataset.stageId) : null; };
+    const p = nb('previousElementSibling'), n = nb('nextElementSibling');
+    st.order = wfMidOrder(p ? p.order : null, n ? n.order : null);
+  }
+  syncToCloudIfConfigured();
+}
+
+/* ---------- Modal: kartu, tahap, freelance ---------- */
+function wfWorkerChoices(selected) {
+  const people = [
+    ...(appState.users || []).map((u) => ({ id: u.id, name: u.name, tag: roleShortLabel(u.role) })),
+    ...(appState.freelancers || []).map((f) => ({ id: f.id, name: f.name, tag: 'Freelance' })),
+  ];
+  return people.map((p) => `<label class="wf-check"><input type="checkbox" name="workers" value="${escapeHTML(p.id)}" ${selected.includes(p.id) ? 'checked' : ''}/> ${escapeHTML(p.name)} <span class="role-mini">${escapeHTML(p.tag)}</span></label>`).join('');
+}
+
+function openCardModal(existing = null, stageId = '') {
+  const stages = wfStagesSorted();
+  const st0 = existing ? existing.stageId : stageId || (stages[0] && stages[0].id) || '';
+  const links = existing ? (existing.links || []).map((l) => `${l.label} | ${l.url}`).join('\n') : '';
+  const editable = !existing || wfCanEdit(existing);
+  const html = `
+    <div class="form-group"><label class="form-label">Judul</label>
+      <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" placeholder="Contoh: Model PNGTuber — klien A" /></div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">Tahap</label>
+        <select name="stageId" class="select">${stages.map((s) => `<option value="${escapeHTML(s.id)}" ${s.id === st0 ? 'selected' : ''}>${escapeHTML(s.title)}</option>`).join('')}</select></div>
+      <div class="form-group"><label class="form-label">Market</label>
+        <select name="marketId" class="select">${marketOptions(existing ? existing.marketId : wfMarket !== 'all' && wfMarket !== 'none' ? wfMarket : '')}</select></div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+      <div class="form-group"><label class="form-label">PIC (memastikan update)</label>
+        <select name="pic" class="select">${(appState.users || []).map((u) => `<option value="${escapeHTML(u.id)}" ${(existing ? existing.pic : currentUser.id) === u.id ? 'selected' : ''}>${escapeHTML(u.name)}</option>`).join('')}</select></div>
+      <div class="form-group"><label class="form-label">⏰ Deadline</label>
+        <input name="due" type="date" class="input" value="${existing ? existing.due || '' : ''}" /></div>
+    </div>
+    <div class="form-group"><label class="form-label">Pengerja</label>
+      <div class="wf-checks">${wfWorkerChoices(existing ? existing.workers || [] : [])}</div></div>
+    <div class="form-group"><label class="form-label">Deskripsi (opsional)</label>
+      <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea></div>
+    <div class="form-group"><label class="form-label">Link file (satu per baris: Nama | https://…)</label>
+      <textarea name="links" class="textarea" placeholder="Folder Drive | https://drive.google.com/…">${escapeHTML(links)}</textarea></div>
+    ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}`;
+  openEntityModal(existing ? 'Edit Kartu' : 'Tambah Kartu', html, (fd) => {
+    if (!editable) return;
+    const parsed = fd.get('links').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const i = l.indexOf('|');
+      const label = i >= 0 ? l.slice(0, i).trim() : '';
+      let url = (i >= 0 ? l.slice(i + 1) : l).trim();
+      if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+      return { label: label || 'Link', url };
+    }).filter((l) => /^https?:\/\//i.test(l.url));
+    const data = {
+      title: fd.get('title').trim(),
+      desc: fd.get('desc').trim(),
+      stageId: fd.get('stageId'),
+      marketId: fd.get('marketId') || '',
+      pic: fd.get('pic'),
+      due: fd.get('due') || '',
+      workers: fd.getAll('workers'),
+      links: parsed,
+    };
+    if (existing) {
+      if (existing.stageId !== data.stageId) {
+        const last = wfCardsOf(data.stageId).pop();
+        existing.order = last ? (last.order || 0) + 1 : 1;
+      }
+      Object.assign(existing, data);
+    } else {
+      const last = wfCardsOf(data.stageId).pop();
+      appState.wfCards.push({ id: uid('wf'), ...data, order: last ? (last.order || 0) + 1 : 1, createdAt: Date.now() });
+    }
+    syncToCloudIfConfigured();
+    renderWorkflow();
+    showToast('Kartu disimpan');
+  }, existing && wfCanEdit(existing) ? () => {
+    appState.wfCards = appState.wfCards.filter((c) => c.id !== existing.id);
+    syncToCloudIfConfigured();
+    renderWorkflow();
+    showToast('Kartu dihapus');
+  } : null);
+}
+
+function openStageModal(existing = null) {
+  const html = `<div class="form-group"><label class="form-label">Nama tahap</label>
+    <input name="title" class="input" required value="${existing ? escapeHTML(existing.title) : ''}" placeholder="Contoh: Rigging" /></div>
+    ${existing ? '<p class="section-subtitle">Kalau tahap dihapus, kartunya dipindah ke tahap pertama.</p>' : ''}`;
+  openEntityModal(existing ? 'Edit Tahap' : 'Tambah Tahap', html, (fd) => {
+    const title = fd.get('title').trim();
+    if (existing) existing.title = title;
+    else {
+      const last = wfStagesSorted().pop();
+      appState.wfStages.push({ id: uid('stg'), title, order: last ? (last.order || 0) + 1 : 1 });
+    }
+    syncToCloudIfConfigured();
+    renderWorkflow();
+  }, existing ? () => {
+    const rest = wfStagesSorted().filter((s) => s.id !== existing.id);
+    const first = rest[0];
+    if (!first) { showToast('Minimal harus ada satu tahap'); return; }
+    wfCardsOf(existing.id).forEach((c) => { c.stageId = first.id; c.order = (wfCardsOf(first.id).pop() || { order: 0 }).order + 1; });
+    appState.wfStages = appState.wfStages.filter((s) => s.id !== existing.id);
+    syncToCloudIfConfigured();
+    renderWorkflow();
+  } : null);
+}
+
+function openFreelancerModal() {
+  const rows = (appState.freelancers || []).map((f) => `<div class="wf-fl-row"><span>${escapeHTML(f.name)}</span><button type="button" class="btn btn-ghost btn-sm" data-del="${escapeHTML(f.id)}">Hapus</button></div>`).join('') || '<p class="section-subtitle">Belum ada freelance.</p>';
+  const html = `<div class="form-group"><label class="form-label">Daftar freelance</label><div class="wf-fl-list">${rows}</div></div>
+    <div class="form-group"><label class="form-label">Tambah freelance</label>
+      <input name="name" class="input" placeholder="Nama freelance" /></div>`;
+  openEntityModal('Daftar Freelance', html, (fd) => {
+    const name = (fd.get('name') || '').trim();
+    if (name) {
+      appState.freelancers.push({ id: uid('fl'), name });
+      syncToCloudIfConfigured();
+      renderWorkflow();
+      showToast('Freelance ditambahkan');
+    }
+  });
+  document.querySelectorAll('.wf-fl-row [data-del]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.del;
+    appState.freelancers = appState.freelancers.filter((f) => f.id !== id);
+    appState.wfCards.forEach((c) => { if ((c.workers || []).includes(id)) c.workers = c.workers.filter((w) => w !== id); });
+    syncToCloudIfConfigured();
+    b.closest('.wf-fl-row').remove();
+    renderWorkflow();
+  }));
 }
 
 /* ==========================================================================
@@ -4267,6 +4640,10 @@ async function init() {
   document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
   document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
   document.getElementById('add-target-btn').addEventListener('click', () => openTargetModal());
+  document.getElementById('wf-add-card-btn').addEventListener('click', () => openCardModal());
+  document.getElementById('wf-add-stage-btn').addEventListener('click', () => openStageModal());
+  document.getElementById('wf-freelancer-btn').addEventListener('click', openFreelancerModal);
+  document.getElementById('wf-mine').addEventListener('change', (e) => { wfMine = e.target.checked; renderWorkflow(); });
   document.getElementById('tg-collapse-all').addEventListener('click', () => {
     const vis = (appState.targets || []).filter((tg) => targetVisible(tg));
     const all = vis.every((tg) => tgCollapsed.has(tg.id));
