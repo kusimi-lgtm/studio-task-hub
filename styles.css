@@ -2077,3 +2077,4 @@ body.cv-open { overflow:hidden; }
 .up-linkbox summary { cursor:pointer; font-size:.82rem; margin-bottom:6px; }
 .up-msg { min-height:1.2em; font-size:.82rem; margin-bottom:6px; }
 .up-actions { display:flex; justify-content:flex-end; gap:8px; }
+.up-folder-row { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:10px; }

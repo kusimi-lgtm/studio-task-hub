@@ -3511,7 +3511,8 @@ function openCardModal(existing = null, stageId = '') {
     <div class="form-group"><label class="form-label">Deskripsi (opsional)</label>
       <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea></div>
     <div class="form-group wf-files-box"><div class="wf-files-head"><label class="form-label">📎 Media & file</label>
-      <div class="wf-up-row"><button type="button" id="wf-upload-btn" class="btn btn-secondary btn-sm">⬆ Unggah media</button><button type="button" id="wf-brief-open" class="btn btn-secondary btn-sm">🎨 Buka Brief</button></div></div>
+      <div class="wf-up-row"><button type="button" id="wf-upload-btn" class="btn btn-secondary btn-sm">⬆ Unggah media</button><button type="button" id="wf-folder-btn" class="btn btn-secondary btn-sm" title="Buka folder Drive kartu (untuk file besar)">📁 Folder Drive</button><button type="button" id="wf-brief-open" class="btn btn-secondary btn-sm">🎨 Buka Brief</button></div></div>
+      <div id="wf-folder-msg" class="section-subtitle"></div>
       <div id="wf-files-list" class="wf-files-list"></div></div>
     ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}
     ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><input id="wf-cmt-input" class="input" placeholder="Tulis komentar…" autocomplete="off" /><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
@@ -3619,8 +3620,27 @@ function wfWireUpload(card) {
     if (!card) briefBtn.classList.add('hidden');
     else briefBtn.addEventListener('click', () => { closeEntityModal(); openBrief(card); });
   }
-  if (!card) { btn.disabled = true; return; }
+  const fb = document.getElementById('wf-folder-btn');
+  if (!card) { btn.disabled = true; if (fb) fb.disabled = true; return; }
+  if (fb) fb.addEventListener('click', () => wfOpenCardFolder(card, document.getElementById('wf-folder-msg')));
   btn.addEventListener('click', () => openUploadForm(card, () => { wfDrawFiles(card); renderWorkflow(); }));
+}
+
+async function wfOpenCardFolder(card, msg) {
+  const mk = card.marketId ? getMarkets().find((m) => m.id === card.marketId) : null;
+  const folderName = card.title || 'Umum';
+  if (!mk || !mk.storageUrl) { msg.textContent = 'Kartu ini belum punya Market dengan penyimpanan Drive (pilih Market di kartu, atau atur Pengaturan → Market).'; return; }
+  msg.textContent = 'Membuka…';
+  try {
+    let res;
+    try { res = await storageCall(mk, { action: 'folder', folder: folderName }); window.open(res.folderUrl, '_blank', 'noopener'); msg.textContent = ''; }
+    catch (err) {
+      if (!/tidak dikenal/i.test(err.message)) throw err;
+      res = await storageCall(mk, { action: 'ping' });
+      window.open(res.folder, '_blank', 'noopener');
+      msg.textContent = `Terbuka folder utama market. Masuk ke folder "${folderName}" (buat jika belum ada). Perbarui Storage.gs agar langsung masuk ke folder kartu.`;
+    }
+  } catch (err) { msg.textContent = '❌ ' + err.message; }
 }
 
 function openUploadForm(card, onDone) {
@@ -3643,7 +3663,11 @@ function openUploadForm(card, onDone) {
       <div id="up-nostore" class="section-subtitle ${canStore ? 'hidden' : ''}">Kartu ini belum punya Market dengan penyimpanan, jadi unggah langsung belum tersedia. Pilih Market di kartu (atau atur Pengaturan → Market), atau tempel link Drive di bawah.</div>
       <div id="up-big" class="up-big hidden">
         <div>⚠ File lebih dari 18 MB tidak bisa diunggah dari sini. Unggah lewat Drive, lalu salin linknya dan tempel di kolom bawah.</div>
-        ${canStore ? '<button type="button" id="up-folder" class="btn btn-secondary btn-sm">📁 Buka folder Drive</button> <span id="up-folder-msg" class="section-subtitle"></span>' : ''}
+      </div>
+      <div class="up-folder-row">
+        <button type="button" id="up-folder" class="btn btn-secondary btn-sm">📁 Buka folder Drive</button>
+        <span class="section-subtitle">Untuk file lebih dari 18 MB: unggah di folder ini, lalu tempel link-nya di bawah.</span>
+        <div id="up-folder-msg" class="section-subtitle"></div>
       </div>
       <details id="up-linkbox" class="up-linkbox"><summary>Sudah punya link Drive? Tempel di sini</summary>
         <input id="up-link" class="input" placeholder="https://drive.google.com/…" /></details>
@@ -3673,20 +3697,7 @@ function openUploadForm(card, onDone) {
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('is-over'); }));
   ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('is-over'); }));
   drop.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) pick(f); });
-  $('up-folder')?.addEventListener('click', async () => {
-    const msg = $('up-folder-msg');
-    msg.textContent = 'Membuka…';
-    try {
-      let res;
-      try { res = await storageCall(mk, { action: 'folder', folder: folderName }); window.open(res.folderUrl, '_blank', 'noopener'); msg.textContent = ''; }
-      catch (err) {
-        if (!/tidak dikenal/i.test(err.message)) throw err;
-        res = await storageCall(mk, { action: 'ping' });
-        window.open(res.folder, '_blank', 'noopener');
-        msg.textContent = `Terbuka folder utama market. Masuk ke folder "${folderName}" (buat jika belum ada). Perbarui Storage.gs agar langsung masuk ke folder kartu.`;
-      }
-    } catch (err) { msg.textContent = '❌ ' + err.message; }
-  });
+  $('up-folder').addEventListener('click', () => wfOpenCardFolder(card, $('up-folder-msg')));
   const finalName = (custom, f) => {
     let n = custom.trim();
     if (!n) return f ? f.name : 'Link Drive';

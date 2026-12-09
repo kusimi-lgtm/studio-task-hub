@@ -69,6 +69,9 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v39
+- Tombol **📁 Buka folder Drive** kini selalu terlihat: di bagian Media & file kartu (📁 Folder Drive) dan di form Unggah media, tidak hanya setelah memilih file besar.
+
 ### v38
 - **Workflow lebih bersih:** tombol link file tidak lagi memenuhi papan. Di kartu hanya ada penanda kecil `📎 3`; semua file ada di dalam kartu (klik judul kartu).
 - **Form "Unggah media"** (di dalam kartu): nama file (kosong = nama asli; ekstensi otomatis ditambahkan), area seret-lepas atau klik untuk memilih file. Untuk file > 18 MB muncul tombol **Buka folder Drive** (folder kartu) lalu link Drive ditempel di form yang sama.

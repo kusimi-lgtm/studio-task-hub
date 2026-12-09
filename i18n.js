@@ -503,6 +503,8 @@
     'Kosongkan untuk memakai nama file asli': 'Leave empty to use the original file name',
     'Seret file ke sini, atau klik untuk memilih': 'Drag a file here, or click to choose',
     '📁 Buka folder Drive': '📁 Open Drive folder',
+    '📁 Folder Drive': '📁 Drive folder',
+    'Untuk file lebih dari 18 MB: unggah di folder ini, lalu tempel link-nya di bawah.': 'For files over 18 MB: upload to this folder, then paste its link below.',
     'Sudah punya link Drive? Tempel di sini': 'Already have a Drive link? Paste it here',
     'Pilih file, atau tempel link Drive.': 'Choose a file, or paste a Drive link.',
     'Belum ada file.': 'No files yet.',
