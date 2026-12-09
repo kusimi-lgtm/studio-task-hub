@@ -285,7 +285,7 @@ function getDefaultMarkets() {
 
 function ensureStateShape(state) {
   if (!Array.isArray(state.targets)) state.targets = [];
-  ['wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
+  ['wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'wfFiles', 'freelancers'].forEach((k) => { if (!Array.isArray(state[k])) state[k] = []; });
   // KPI model lama (angka manual) dihapus; hanya KPI baru (v:2) yang dipakai
   state.kpis = (state.kpis || []).filter((k) => k && k.v === 2);
   if (!state.marketByDate) state.marketByDate = {};
@@ -391,7 +391,7 @@ function saveLocalState() {
    - Data terbaru ditarik saat login, saat aplikasi dibuka lagi, dan tiap 60 detik
    ========================================================================== */
 
-const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'freelancers'];
+const SYNC_ARRAYS = ['targets', 'kpis', 'weeklyTasks', 'dailyTasks', 'routineTemplates', 'users', 'markets', 'wfStages', 'wfCards', 'wfComments', 'wfBriefItems', 'wfFiles', 'freelancers'];
 const SYNC_MAPS = ['marketByDate', 'notesByDate', 'discordTemplates', 'passwordLog'];
 
 let syncTimer = null;
@@ -3284,7 +3284,7 @@ function wfInitials(name) {
 function wfCardEl(c) {
   const mk = c.marketId ? getMarkets().find((m) => m.id === c.marketId) : null;
   const workers = (c.workers || []).map(wfPersonName).filter(Boolean);
-  const links = (c.links || []).map((l) => `<a class="wf-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener">📂 ${escapeHTML(l.label || 'Buka')} ↗</a>`).join('');
+  const fileN = wfFilesOf(c).length;
   const overdue = c.due && c.due < getTodayISO() && !wfIsDoneStage(c.stageId);
   const briefN = appState.wfBriefItems.filter((i) => i.cardId === c.id && i.type !== 'arrow').length;
   const el = document.createElement('div');
@@ -3298,9 +3298,9 @@ function wfCardEl(c) {
     ${c.service ? `<span class="wf-service">${escapeHTML(wfServiceLabel(c))}</span>` : ''}
     ${mk ? `<span class="wf-market" style="--mk:${escapeHTML(mk.color || '#999')}">${mk.icon || '🛒'} ${escapeHTML(mk.name)}</span>` : ''}
     ${c.desc ? `<div class="wf-desc">${escapeHTML(c.desc)}</div>` : ''}
-    ${links ? `<div class="wf-links">${links}</div>` : ''}
     <div class="wf-meta">
       <button type="button" class="wf-brief-btn" title="Buka brief (kanvas)">🎨 Brief${briefN ? ` (${briefN})` : ''}</button>
+      ${fileN ? `<span class="wf-file-count" title="${fileN} file di dalam kartu">📎 ${fileN}</span>` : ''}
       ${wfCommentsOf(c.id).length ? `<span class="wf-cmt-count" title="Komentar">💬 ${wfCommentsOf(c.id).length}</span>` : ''}
       ${c.due ? `<span class="wf-due ${overdue ? 'is-late' : ''}">⏰ ${escapeHTML(c.due)}</span>` : ''}
       ${c.pic ? `<span class="wf-pic" title="PIC: ${escapeHTML(wfPersonName(c.pic))}">PIC ${escapeHTML(wfPersonName(c.pic))}</span>` : ''}
@@ -3308,7 +3308,6 @@ function wfCardEl(c) {
     </div>`;
   el.querySelector('.wf-card-title').addEventListener('click', () => openCardModal(c));
   el.querySelector('.wf-brief-btn').addEventListener('click', () => openBrief(c));
-  el.querySelectorAll('.wf-link').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
   return el;
 }
 
@@ -3485,7 +3484,6 @@ function wfWorkerChoices(selected) {
 function openCardModal(existing = null, stageId = '') {
   const stages = wfStagesSorted();
   const st0 = existing ? existing.stageId : stageId || (stages[0] && stages[0].id) || '';
-  const links = existing ? (existing.links || []).map((l) => `${l.label} | ${l.url}`).join('\n') : '';
   const editable = !existing || wfCanEdit(existing);
   const html = `
     <div class="form-group"><label class="form-label">Judul</label>
@@ -3512,21 +3510,13 @@ function openCardModal(existing = null, stageId = '') {
       <div class="wf-checks">${wfWorkerChoices(existing ? existing.workers || [] : [])}</div></div>
     <div class="form-group"><label class="form-label">Deskripsi (opsional)</label>
       <textarea name="desc" class="textarea">${existing ? escapeHTML(existing.desc || '') : ''}</textarea></div>
-    <div class="form-group"><label class="form-label">Link file (satu per baris: Nama | https://…)</label>
-      <textarea name="links" class="textarea" placeholder="Folder Drive | https://drive.google.com/…">${escapeHTML(links)}</textarea></div>
-    <div class="form-group"><div class="wf-up-row"><button type="button" id="wf-upload-btn" class="btn btn-secondary btn-sm">📎 Unggah file ke penyimpanan market</button><button type="button" id="wf-brief-open" class="btn btn-secondary btn-sm">🎨 Buka Brief</button></div>
-      <input type="file" id="wf-upload-input" multiple hidden /><div id="wf-upload-msg" class="section-subtitle"></div></div>
+    <div class="form-group wf-files-box"><div class="wf-files-head"><label class="form-label">📎 Media & file</label>
+      <div class="wf-up-row"><button type="button" id="wf-upload-btn" class="btn btn-secondary btn-sm">⬆ Unggah media</button><button type="button" id="wf-brief-open" class="btn btn-secondary btn-sm">🎨 Buka Brief</button></div></div>
+      <div id="wf-files-list" class="wf-files-list"></div></div>
     ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}
     ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><input id="wf-cmt-input" class="input" placeholder="Tulis komentar…" autocomplete="off" /><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
   openEntityModal(existing ? 'Edit Kartu' : 'Tambah Kartu', html, (fd) => {
     if (!editable) return;
-    const parsed = fd.get('links').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-      const i = l.indexOf('|');
-      const label = i >= 0 ? l.slice(0, i).trim() : '';
-      let url = (i >= 0 ? l.slice(i + 1) : l).trim();
-      if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-      return { label: label || 'Link', url };
-    }).filter((l) => /^https?:\/\//i.test(l.url));
     const data = {
       title: fd.get('title').trim(),
       desc: fd.get('desc').trim(),
@@ -3537,7 +3527,6 @@ function openCardModal(existing = null, stageId = '') {
       pic: fd.get('pic'),
       due: fd.get('due') || '',
       workers: fd.getAll('workers'),
-      links: parsed,
     };
     if (existing) {
       if (existing.stageId !== data.stageId) {
@@ -3556,6 +3545,7 @@ function openCardModal(existing = null, stageId = '') {
     appState.wfCards = appState.wfCards.filter((c) => c.id !== existing.id);
     appState.wfComments = (appState.wfComments || []).filter((m) => m.cardId !== existing.id);
     appState.wfBriefItems = (appState.wfBriefItems || []).filter((m) => m.cardId !== existing.id);
+    appState.wfFiles = (appState.wfFiles || []).filter((m) => m.cardId !== existing.id);
     syncToCloudIfConfigured();
     renderWorkflow();
     showToast('Kartu dihapus');
@@ -3564,38 +3554,172 @@ function openCardModal(existing = null, stageId = '') {
   wfWireUpload(existing);
 }
 
+/* ---------- v38: Media & file di dalam kartu ---------- */
+function wfFilesOf(card) {
+  const own = (appState.wfFiles || []).filter((f) => f.cardId === card.id).sort((x, y) => (y.at || 0) - (x.at || 0));
+  const legacy = (card.links || []).map((l, i) => ({ id: 'lk' + i, name: l.label || 'Link', url: l.url, at: 0, legacy: true, idx: i }));
+  return own.concat(legacy);
+}
+
+function wfFileIcon(name) {
+  const e = (String(name).split('.').pop() || '').toLowerCase();
+  if (/^(png|jpe?g|gif|webp|bmp|svg)$/.test(e)) return '🖼️';
+  if (/^(mp4|mov|webm|mkv|avi)$/.test(e)) return '🎬';
+  if (/^(psd|clip|kra|ai|sai2?|procreate)$/.test(e)) return '🎨';
+  if (/^(zip|rar|7z)$/.test(e)) return '📦';
+  return '📄';
+}
+
+function fmtFileSize(n) {
+  if (!n) return '';
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+let wfFilesExpanded = false;
+function wfDrawFiles(card) {
+  const box = document.getElementById('wf-files-list');
+  if (!box) return;
+  if (!card) { box.innerHTML = '<p class="section-subtitle">Simpan kartu dulu, lalu buka lagi untuk mengunggah media.</p>'; return; }
+  const items = wfFilesOf(card);
+  const LIMIT = 3;
+  const when = (t) => (t ? new Date(t).toLocaleString(uiLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  const row = (f, idx) => {
+    const who = f.by ? wfPersonName(f.by) || f.by : '';
+    const meta = [who, when(f.at), fmtFileSize(f.size)].filter(Boolean).join(' · ');
+    const canDel = f.legacy ? wfCanEdit(card) : f.by === currentUser.id || isKoordinator();
+    return `<div class="wf-file ${idx >= LIMIT && !wfFilesExpanded ? 'hidden' : ''}">
+      <a class="wf-file-link" href="${escapeHTML(f.url)}" target="_blank" rel="noopener" title="${escapeHTML(f.name)}${meta ? '\n' + escapeHTML(meta) : ''}"><span class="wf-file-ico">${wfFileIcon(f.name)}</span><span class="wf-file-name">${escapeHTML(f.name)}</span></a>
+      <span class="wf-file-meta">${escapeHTML(meta)}</span>
+      ${canDel ? `<button type="button" class="wf-file-del" data-id="${escapeHTML(f.id)}" data-legacy="${f.legacy ? 1 : 0}" title="Hapus dari kartu">✕</button>` : ''}
+    </div>`;
+  };
+  const more = items.length - LIMIT;
+  box.innerHTML = items.length
+    ? items.map(row).join('') + (more > 0 ? `<button type="button" class="wf-file-more">${wfFilesExpanded ? 'Sembunyikan' : `Lihat ${more} lainnya`}</button>` : '')
+    : '<p class="section-subtitle">Belum ada file.</p>';
+  box.querySelector('.wf-file-more')?.addEventListener('click', () => { wfFilesExpanded = !wfFilesExpanded; wfDrawFiles(card); });
+  box.querySelectorAll('.wf-file-del').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.legacy === '1') {
+      const idx = Number(b.dataset.id.slice(2));
+      card.links = (card.links || []).filter((_, i) => i !== idx);
+    } else {
+      appState.wfFiles = (appState.wfFiles || []).filter((f) => f.id !== b.dataset.id);
+    }
+    syncToCloudIfConfigured(); wfDrawFiles(card); renderWorkflow();
+  }));
+}
+
 function wfWireUpload(card) {
   const btn = document.getElementById('wf-upload-btn');
-  const input = document.getElementById('wf-upload-input');
-  const msg = document.getElementById('wf-upload-msg');
   const briefBtn = document.getElementById('wf-brief-open');
   if (!btn) return;
+  wfFilesExpanded = false;
+  wfDrawFiles(card);
   if (briefBtn) {
     if (!card) briefBtn.classList.add('hidden');
     else briefBtn.addEventListener('click', () => { closeEntityModal(); openBrief(card); });
   }
-  btn.addEventListener('click', () => {
-    const form = document.getElementById('entity-form');
-    const mid = form.querySelector('[name=marketId]').value;
-    const mk = getMarkets().find((m) => m.id === mid);
-    if (!mk || !mk.storageUrl) { msg.textContent = 'Pilih Market yang sudah punya penyimpanan dulu (Pengaturan → Market → URL Penyimpanan).'; return; }
-    input.click();
+  if (!card) { btn.disabled = true; return; }
+  btn.addEventListener('click', () => openUploadForm(card, () => { wfDrawFiles(card); renderWorkflow(); }));
+}
+
+function openUploadForm(card, onDone) {
+  const mk = card.marketId ? getMarkets().find((m) => m.id === card.marketId) : null;
+  const canStore = !!(mk && mk.storageUrl);
+  const folderName = card.title || 'Umum';
+  const ov = document.createElement('div');
+  ov.className = 'up-overlay';
+  ov.innerHTML = `
+    <form class="up-box" autocomplete="off">
+      <h3 class="up-title">⬆ Unggah media</h3>
+      <p class="section-subtitle">Kartu: <strong>${escapeHTML(card.title)}</strong>${mk ? ` · ${escapeHTML(mk.name)}` : ''}</p>
+      <div class="form-group"><label class="form-label">Nama file</label>
+        <input id="up-name" class="input" placeholder="Kosongkan untuk memakai nama file asli" /></div>
+      <div id="up-drop" class="up-drop" tabindex="0" role="button">
+        <div class="up-drop-t">Seret file ke sini, atau klik untuk memilih</div>
+        <div id="up-picked" class="up-picked"></div>
+        <input type="file" id="up-file" hidden />
+      </div>
+      <div id="up-nostore" class="section-subtitle ${canStore ? 'hidden' : ''}">Kartu ini belum punya Market dengan penyimpanan, jadi unggah langsung belum tersedia. Pilih Market di kartu (atau atur Pengaturan → Market), atau tempel link Drive di bawah.</div>
+      <div id="up-big" class="up-big hidden">
+        <div>⚠ File lebih dari 18 MB tidak bisa diunggah dari sini. Unggah lewat Drive, lalu salin linknya dan tempel di kolom bawah.</div>
+        ${canStore ? '<button type="button" id="up-folder" class="btn btn-secondary btn-sm">📁 Buka folder Drive</button> <span id="up-folder-msg" class="section-subtitle"></span>' : ''}
+      </div>
+      <details id="up-linkbox" class="up-linkbox"><summary>Sudah punya link Drive? Tempel di sini</summary>
+        <input id="up-link" class="input" placeholder="https://drive.google.com/…" /></details>
+      <div id="up-msg" class="up-msg"></div>
+      <div class="up-actions"><button type="button" id="up-cancel" class="btn btn-ghost btn-sm">Batal</button><button type="submit" id="up-go" class="btn btn-primary btn-sm">Simpan</button></div>
+    </form>`;
+  document.body.appendChild(ov);
+  const $ = (id) => ov.querySelector('#' + id);
+  let picked = null;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  ov.addEventListener('pointerdown', (e) => { if (e.target === ov) close(); });
+  $('up-cancel').addEventListener('click', close);
+  const pick = (f) => {
+    picked = f || null;
+    $('up-picked').textContent = f ? `📄 ${f.name} (${fmtFileSize(f.size)})` : '';
+    const big = !!(f && f.size > STORAGE_MAX_BYTES);
+    $('up-big').classList.toggle('hidden', !big);
+    if (big) $('up-linkbox').open = true;
+    $('up-msg').textContent = '';
+  };
+  const drop = $('up-drop');
+  drop.addEventListener('click', () => $('up-file').click());
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('up-file').click(); } });
+  $('up-file').addEventListener('change', (e) => pick(e.target.files[0]));
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('is-over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('is-over'); }));
+  drop.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) pick(f); });
+  $('up-folder')?.addEventListener('click', async () => {
+    const msg = $('up-folder-msg');
+    msg.textContent = 'Membuka…';
+    try {
+      let res;
+      try { res = await storageCall(mk, { action: 'folder', folder: folderName }); window.open(res.folderUrl, '_blank', 'noopener'); msg.textContent = ''; }
+      catch (err) {
+        if (!/tidak dikenal/i.test(err.message)) throw err;
+        res = await storageCall(mk, { action: 'ping' });
+        window.open(res.folder, '_blank', 'noopener');
+        msg.textContent = `Terbuka folder utama market. Masuk ke folder "${folderName}" (buat jika belum ada). Perbarui Storage.gs agar langsung masuk ke folder kartu.`;
+      }
+    } catch (err) { msg.textContent = '❌ ' + err.message; }
   });
-  input.addEventListener('change', async () => {
-    const form = document.getElementById('entity-form');
-    const mid = form.querySelector('[name=marketId]').value;
-    const title = form.querySelector('[name=title]').value.trim() || 'Umum';
-    const area = form.querySelector('[name=links]');
-    for (const f of [...input.files]) {
-      msg.textContent = `Mengunggah ${f.name}…`;
+  const finalName = (custom, f) => {
+    let n = custom.trim();
+    if (!n) return f ? f.name : 'Link Drive';
+    if (f && !/\.[A-Za-z0-9]{1,8}$/.test(n)) { const m = /\.[A-Za-z0-9]{1,8}$/.exec(f.name); if (m) n += m[0]; }
+    return n;
+  };
+  ov.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('up-msg');
+    const custom = $('up-name').value;
+    let link = $('up-link').value.trim();
+    if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+    const useFile = picked && picked.size <= STORAGE_MAX_BYTES && canStore;
+    const rec = { id: uid('wfl'), cardId: card.id, by: currentUser.id, at: Date.now() };
+    if (useFile) {
+      $('up-go').disabled = true; msg.textContent = `Mengunggah ${picked.name}…`;
       try {
-        const up = await uploadToMarket(mid, f, title);
-        area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + `${up.name} | ${up.url}`;
-        msg.textContent = `✅ ${up.name} terunggah. Klik Simpan agar tautannya tersimpan di kartu.`;
-      } catch (err) { msg.textContent = '❌ ' + err.message; }
-    }
-    input.value = '';
+        const name = finalName(custom, picked);
+        const up = await uploadToMarket(card.marketId, new File([picked], name, { type: picked.type }), folderName);
+        Object.assign(rec, { name: up.name || name, url: up.url, size: picked.size, kind: 'upload' });
+      } catch (err) { msg.textContent = '❌ ' + err.message; $('up-go').disabled = false; return; }
+    } else if (link && /^https?:\/\/\S+$/i.test(link)) {
+      Object.assign(rec, { name: finalName(custom, picked), url: link, kind: 'link', ...(picked ? { size: picked.size } : {}) });
+    } else if (picked && picked.size > STORAGE_MAX_BYTES) { msg.textContent = 'File besar: unggah lewat Drive lalu tempel linknya di kolom link.'; return; }
+    else if (picked && !canStore) { msg.textContent = 'Belum ada penyimpanan untuk Market kartu ini. Tempel link Drive, atau atur penyimpanan Market.'; return; }
+    else { msg.textContent = 'Pilih file, atau tempel link Drive.'; return; }
+    appState.wfFiles.push(rec);
+    syncToCloudIfConfigured();
+    showToast('Media tersimpan ✅');
+    close();
+    if (onDone) onDone();
   });
+  setTimeout(() => $('up-name').focus(), 30);
 }
 
 function wfWireComments(card) {

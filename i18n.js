@@ -497,6 +497,21 @@
     '💡 Jika belum selesai, jelaskan kendalanya di kolom': "💡 If it's not finished, explain the obstacle in the",
     'Challenge / Pembelajaran': 'Challenges / Lessons',
     'Task selesai ✅': 'Task done ✅',
+    '📎 Media & file': '📎 Media & files',
+    '⬆ Unggah media': '⬆ Upload media',
+    'Nama file': 'File name',
+    'Kosongkan untuk memakai nama file asli': 'Leave empty to use the original file name',
+    'Seret file ke sini, atau klik untuk memilih': 'Drag a file here, or click to choose',
+    '📁 Buka folder Drive': '📁 Open Drive folder',
+    'Sudah punya link Drive? Tempel di sini': 'Already have a Drive link? Paste it here',
+    'Pilih file, atau tempel link Drive.': 'Choose a file, or paste a Drive link.',
+    'Belum ada file.': 'No files yet.',
+    'Media tersimpan ✅': 'Media saved ✅',
+    'Hapus dari kartu': 'Remove from card',
+    'Simpan kartu dulu, lalu buka lagi untuk mengunggah media.': 'Save the card first, then reopen it to upload media.',
+    '⚠ File lebih dari 18 MB tidak bisa diunggah dari sini. Unggah lewat Drive, lalu salin linknya dan tempel di kolom bawah.': '⚠ Files over 18 MB cannot be uploaded from here. Upload via Drive, then copy the link and paste it below.',
+    'File besar: unggah lewat Drive lalu tempel linknya di kolom link.': 'Large file: upload via Drive, then paste its link in the link field.',
+
     'Belum selesai sejak hari sebelumnya': 'Unfinished since the previous day',
     'Progres dikosongkan': 'Progress cleared',
     'tidak dikerjakan': 'not done',
@@ -516,6 +531,8 @@
 
   /* Pola untuk teks dinamis */
   const P = [
+    [/^Lihat (\d+) lainnya$/, 'See $1 more'],
+    [/^Sembunyikan$/, 'Hide'],
     [/^(\d+) task belum selesai dilanjutkan ke hari ini ↪$/, '$1 unfinished task(s) carried over to today ↪'],
     [/^↪ lanjutan dari (.+)$/, '↪ carried over from $1'],
     [/^Mengunggah (.+)…$/, (m) => `Uploading ${m[1]}…`],

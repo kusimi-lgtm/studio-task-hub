@@ -69,6 +69,13 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v38
+- **Workflow lebih bersih:** tombol link file tidak lagi memenuhi papan. Di kartu hanya ada penanda kecil `📎 3`; semua file ada di dalam kartu (klik judul kartu).
+- **Form "Unggah media"** (di dalam kartu): nama file (kosong = nama asli; ekstensi otomatis ditambahkan), area seret-lepas atau klik untuk memilih file. Untuk file > 18 MB muncul tombol **Buka folder Drive** (folder kartu) lalu link Drive ditempel di form yang sama.
+- Setiap file mencatat **apa, siapa, dan kapan**. Daftar diurutkan terbaru di atas, 3 teratas tampil dan sisanya lewat "Lihat N lainnya". Nama panjang dipotong (...) dan nama lengkap muncul saat di-hover. Semua anggota boleh mengunggah; hanya pengunggah (atau Koordinator) yang bisa menghapus filenya.
+- Link lama di kartu tetap tampil di daftar yang sama.
+- **Wajib update Code.gs (v23)** agar daftar file tersimpan di server. **Storage.gs v2** (opsional tetapi disarankan) menambah aksi `folder` supaya tombol "Buka folder Drive" langsung membuka folder kartu; tanpa itu tombol membuka folder utama market.
+
 ### v37
 - Tampilan desktop lebar: di layar ≥1600px aplikasi memakai hampir seluruh lebar jendela (sebelumnya dibatasi 1440px), kolom tim lebih banyak berdampingan, panel catatan lebih lebar.
 - Perbaikan: kolom Catatan/Challenge yang diperbesar tidak lagi menyusut saat mengetik; tinggi hanya bertambah mengikuti isi, dan tinggi hasil tarikan tetap dipertahankan.

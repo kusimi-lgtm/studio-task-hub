@@ -1,5 +1,5 @@
 /**
- * Studio Task Hub — Penyimpanan File per Market (Storage.gs v1)
+ * Studio Task Hub — Penyimpanan File per Market (Storage.gs v2)
  *
  * Satu salinan skrip ini dipasang di AKUN GOOGLE TIAP MARKET, sehingga file masuk ke
  * Google Drive milik market itu sendiri (ruang penyimpanan terpisah-pisah).
@@ -60,6 +60,10 @@ function doPost(e) {
     if (req.action === 'ping') {
       const root = rootFolder_();
       return json_({ ok: true, folder: root.getUrl() });
+    }
+    if (req.action === 'folder') {
+      const f = getFolder_(rootFolder_(), safeName_(req.folder || 'Umum'));
+      return json_({ ok: true, folderUrl: f.getUrl() });
     }
     if (req.action === 'upload') {
       const bytes = Utilities.base64Decode(String(req.data || ''));
