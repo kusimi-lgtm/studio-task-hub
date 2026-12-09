@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v37
+- Tampilan desktop lebar: di layar ≥1600px aplikasi memakai hampir seluruh lebar jendela (sebelumnya dibatasi 1440px), kolom tim lebih banyak berdampingan, panel catatan lebih lebar.
+- Perbaikan: kolom Catatan/Challenge yang diperbesar tidak lagi menyusut saat mengetik; tinggi hanya bertambah mengikuti isi, dan tinggi hasil tarikan tetap dipertahankan.
+
 ### v36
 - **Task belum selesai otomatis dilanjutkan.** Task Harian dari kemarin (maks. 3 hari ke belakang) yang belum dicentang — baik ⏳ on progress maupun ❌ belum dikerjakan — muncul lagi di hari ini dengan label ↪ *lanjutan dari …*. Persentase progres ikut terbawa. Task selesai, rutin, dan yang sudah dihapus tidak dibawa.
 - Riwayat hari lalu tetap utuh (laporan kemarin tetap mencatat ❌/⏳). Menghapus salinan lanjutan tidak membuatnya muncul lagi. Aman dibuka dari banyak perangkat (tidak dobel). Tidak perlu update Code.gs.

@@ -2038,3 +2038,14 @@ body.cv-open { overflow:hidden; }
 
 /* ===== v36 lanjutan task ===== */
 .badge-carry { background:rgba(255,170,60,.2); color:inherit; border:1px solid rgba(255,170,60,.55); font-size:.72rem; padding:1px 8px; border-radius:999px; display:inline-block; margin-left:4px; }
+
+/* ===== v37 layar desktop lebar: pakai hampir seluruh lebar jendela ===== */
+@media (min-width: 1600px) {
+  .app-shell { padding: 14px 20px 32px; }
+  .app-container { max-width: min(2200px, 100%); padding: 22px 30px 30px; }
+  .app-body { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; }
+  #tab-daily:not(.hidden) { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+}
+@media (min-width: 1900px) {
+  #tab-daily:not(.hidden) { grid-template-columns: minmax(0, 1fr) 360px; }
+}

@@ -1610,6 +1610,7 @@ function renderDailySide() {
 }
 
 function autoGrow(el) {
+  if (el.closest('.ta-wrap.is-expanded')) return; // mode diperbesar: tinggi diatur tombol ⤢/tarikan pengguna
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight + 2, 260) + 'px';
 }
@@ -4119,10 +4120,10 @@ function setupExpandableTextareas() {
     btn.setAttribute('aria-label', 'Perbesar');
     btn.textContent = '⤢';
     wrap.appendChild(btn);
+    // Hanya membesar mengikuti isi; tidak pernah menyusutkan tinggi yang diatur pengguna (tarik/perbesar)
     const fit = () => {
-      ta.style.height = 'auto';
       const max = Math.round(window.innerHeight * 0.7);
-      ta.style.height = Math.min(max, Math.max(260, ta.scrollHeight + 8)) + 'px';
+      if (ta.scrollHeight > ta.clientHeight) ta.style.height = Math.min(max, ta.scrollHeight + 8) + 'px';
     };
     btn.addEventListener('click', () => {
       const on = !wrap.classList.contains('is-expanded');
@@ -4130,7 +4131,7 @@ function setupExpandableTextareas() {
       btn.textContent = on ? '⤡' : '⤢';
       btn.title = on ? 'Kecilkan' : 'Perbesar';
       btn.setAttribute('aria-label', btn.title);
-      if (on) fit(); else ta.style.height = '';
+      if (on) { ta.style.height = Math.max(260, Math.min(Math.round(window.innerHeight * 0.7), ta.scrollHeight + 8)) + 'px'; } else ta.style.height = '';
     });
     ta.addEventListener('input', () => { if (wrap.classList.contains('is-expanded')) fit(); });
   });
