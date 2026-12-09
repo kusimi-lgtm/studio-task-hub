@@ -433,7 +433,7 @@ function diffEntries(prev, cur) {
       const c = { k, v: JSON.parse(cur[k]) };
       // Task yang dibuat otomatis (rutin / salinan jadwal) tidak boleh menimpa versi server
       // yang mungkin sudah dicentang di perangkat lain.
-      if (prev[k] === undefined && /^dailyTasks:(rt_|sch_)/.test(k)) c.ifAbsent = true;
+      if (prev[k] === undefined && /^dailyTasks:(rt_|sch_|cf_)/.test(k)) c.ifAbsent = true;
       changes.push(c);
     }
   });
@@ -618,6 +618,7 @@ async function runSync({ quiet = true } = {}) {
       }
       if (during.length) syncAgain = true;
       if (promoteScheduledTasks()) syncAgain = true;
+      if (carryOverUnfinished()) syncAgain = true;
       if (!quiet) showToast(firstSync ? 'Data diambil dari Google Sheets ☁️' : 'Tersinkron dengan Google Sheets ☁️');
       if (JSON.stringify(appState) !== before) safeRenderAfterSync();
       ok = true;
@@ -878,6 +879,57 @@ function promoteScheduledTasks() {
   return moved;
 }
 
+/* ==========================================================================
+   v36 — Lanjutan otomatis: task yang belum selesai (⏳ on progress & ❌ belum dikerjakan)
+   dari hari-hari lalu muncul lagi di Task Harian hari ini. Riwayat hari lalu tetap utuh.
+   ========================================================================== */
+const CARRY_WINDOW_DAYS = 3; // cukup untuk Jumat → Senin; tugas lebih lama tidak dibawa
+
+function carriedFromIds() {
+  // Termasuk salinan yang sudah dihapus (removed), supaya tidak dibuat ulang
+  return new Set((appState.dailyTasks || []).map((t) => t.carriedFrom).filter(Boolean));
+}
+
+function carryOverUnfinished() {
+  if (!appState || !currentUser) return 0;
+  const today = getTodayISO();
+  const oldest = addDaysISO(today, -CARRY_WINDOW_DAYS);
+  const successors = carriedFromIds();
+  let added = 0;
+  (appState.dailyTasks || []).slice().forEach((t) => {
+    if (t.removed || t.done || t.isRoutine || t.routineId) return;
+    if (!t.date || t.date >= today || t.date < oldest) return;
+    if (successors.has(t.id) || !canEditItem(t)) return;
+    const root = t.carryRoot || t.id;
+    const id = `cf_${root}_${today}`;
+    if (appState.dailyTasks.some((x) => x.id === id)) return;
+    const prog = taskProgress(t);
+    appState.dailyTasks.push({
+      id,
+      title: t.title,
+      desc: t.desc || '',
+      role: t.role,
+      assignee: t.assignee || '',
+      date: today,
+      done: false,
+      isRoutine: false,
+      carriedFrom: t.id,
+      carryRoot: root,
+      carriedDate: t.carriedDate || t.date,
+      ...(prog ? { progress: prog } : {}),
+      ...(t.fromWeekly ? { fromWeekly: t.fromWeekly } : {}),
+      ...(t.kpiId ? { kpiId: t.kpiId } : {}),
+      ...(t.kpiTaskId ? { kpiTaskId: t.kpiTaskId } : {}),
+    });
+    added++;
+  });
+  if (added) {
+    syncToCloudIfConfigured();
+    showToast(`${added} task belum selesai dilanjutkan ke hari ini ↪`);
+  }
+  return added;
+}
+
 let tlDate = null;
 let tlFilter = 'all';
 let tlMonth = null; // 'YYYY-MM' bulan yang tampil di kalender
@@ -1001,7 +1053,7 @@ function renderTimeline() {
         ${mine.map(({ t, kind }) => `
           <div class="tl-item ${t.done ? 'is-done' : ''}" data-id="${escapeHTML(t.id)}" data-kind="${kind}">
             <span class="tl-mark">${kind === 'routine' ? '🔄' : kind === 'scheduled' ? '📅' : taskStatusMark(t) || '⬜'}</span>
-            <span class="tl-title">${escapeHTML(t.title)}${kind === 'routine' ? ' <em class="tl-note">(rutin otomatis)</em>' : ''}</span>
+            <span class="tl-title">${t.carriedFrom ? '↪ ' : ''}${escapeHTML(t.title)}${kind === 'routine' ? ' <em class="tl-note">(rutin otomatis)</em>' : ''}</span>
             ${kind === 'scheduled' && canEditItem(t) ? '<button type="button" class="btn btn-ghost btn-sm tl-edit">Edit</button>' : ''}
           </div>`).join('')}
       </div>`;
@@ -1050,7 +1102,7 @@ function liveDaily() {
 }
 
 function removeDailyTask(task) {
-  if (task.routineId) {
+  if (task.routineId || task.carriedFrom) {
     task.removed = true;
     task.done = false;
   } else {
@@ -1682,6 +1734,7 @@ function renderDailyCardsStyle(viewport, rolesToShow, filterStatus) {
             <div class="task-meta-left">
               ${task.isRoutine ? '<span class="badge badge-routine">🔄 Rutin</span>' : '<span class="badge badge-studio">📌 Task</span>'}
               ${taskStatusBadgeHTML(task)}
+              ${task.carriedFrom ? `<span class="badge badge-carry" title="Belum selesai sejak hari sebelumnya">↪ lanjutan dari ${escapeHTML(shortDate(task.carriedDate || task.date))}</span>` : ''}
             </div>
             ${
               editable
@@ -1838,6 +1891,7 @@ function renderDailyPokerStyle(viewport, rolesToShow, filterStatus) {
             <div>
               <div class="poker-item-title">${escapeHTML(task.title)}</div>
               ${taskStatusBadgeHTML(task)}
+              ${task.carriedFrom ? `<span class="badge badge-carry" title="Belum selesai sejak hari sebelumnya">↪ lanjutan dari ${escapeHTML(shortDate(task.carriedDate || task.date))}</span>` : ''}
               ${task.desc ? `<div class="poker-item-sub">${escapeHTML(task.desc)}</div>` : ''}
             </div>
           </label>
@@ -2030,8 +2084,9 @@ function reconcileKpiTasks() {
   if (!appState) return;
   const today = getTodayISO();
   // Salinan harian (hasil penjadwalan) → status selesai ikut ke task KPI-nya
+  const superseded = carriedFromIds();
   (appState.dailyTasks || []).forEach((d) => {
-    if (!d.kpiTaskId || d.removed) return;
+    if (!d.kpiTaskId || d.removed || superseded.has(d.id)) return;
     const w = (appState.weeklyTasks || []).find((x) => x.id === d.kpiTaskId);
     if (w && !!w.done !== !!d.done && canEditItem(w)) w.done = !!d.done;
   });
@@ -2046,7 +2101,8 @@ function reconcileKpiTasks() {
 function setKpiTaskDone(t, coll, checked) {
   t.done = checked;
   if (coll === 'weeklyTasks') {
-    const copy = (appState.dailyTasks || []).find((d) => d.kpiTaskId === t.id && !d.removed);
+    const sup = carriedFromIds();
+    const copy = (appState.dailyTasks || []).find((d) => d.kpiTaskId === t.id && !d.removed && !sup.has(d.id));
     if (copy && canEditItem(copy)) copy.done = checked;
   }
   pulseTaskId = t.id;
@@ -2867,7 +2923,7 @@ function tickClock() {
 }
 
 function checkReminders() {
-  if (currentUser && promoteScheduledTasks()) renderAll(); // ganti hari → task terjadwal pindah
+  if (currentUser && (promoteScheduledTasks() + (getSheetsUrl() ? 0 : carryOverUnfinished()))) renderAll(); // ganti hari → task terjadwal pindah
   if (!currentUser || !remindersEnabled()) return;
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
@@ -4990,6 +5046,7 @@ function migrateLegacyNotes() {
 function enterApp() {
   migrateLegacyNotes();
   promoteScheduledTasks();
+  if (!getSheetsUrl()) carryOverUnfinished(); // mode lokal; dengan Sheets, dijalankan setelah data server ditarik
   setSyncStatus(describeLastSync());
   document.getElementById('login-view').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');

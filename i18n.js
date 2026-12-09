@@ -497,6 +497,7 @@
     '💡 Jika belum selesai, jelaskan kendalanya di kolom': "💡 If it's not finished, explain the obstacle in the",
     'Challenge / Pembelajaran': 'Challenges / Lessons',
     'Task selesai ✅': 'Task done ✅',
+    'Belum selesai sejak hari sebelumnya': 'Unfinished since the previous day',
     'Progres dikosongkan': 'Progress cleared',
     'tidak dikerjakan': 'not done',
     'Centang task yang selesai, isi ⏳ progres yang belum, lalu kirim update sore 🌇': 'Tick finished tasks, fill in ⏳ progress for unfinished ones, then send the afternoon update 🌇',
@@ -515,6 +516,8 @@
 
   /* Pola untuk teks dinamis */
   const P = [
+    [/^(\d+) task belum selesai dilanjutkan ke hari ini ↪$/, '$1 unfinished task(s) carried over to today ↪'],
+    [/^↪ lanjutan dari (.+)$/, '↪ carried over from $1'],
     [/^Mengunggah (.+)…$/, (m) => `Uploading ${m[1]}…`],
     [/^✅ (.+) terunggah\. Klik Simpan agar tautannya tersimpan di kartu\.$/, (m) => `✅ ${m[1]} uploaded. Click Save to keep the link on the card.`],
     [/^✅ Tersambung\. Folder: (.+)$/, (m) => `✅ Connected. Folder: ${m[1]}`],

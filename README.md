@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v36
+- **Task belum selesai otomatis dilanjutkan.** Task Harian dari kemarin (maks. 3 hari ke belakang) yang belum dicentang — baik ⏳ on progress maupun ❌ belum dikerjakan — muncul lagi di hari ini dengan label ↪ *lanjutan dari …*. Persentase progres ikut terbawa. Task selesai, rutin, dan yang sudah dihapus tidak dibawa.
+- Riwayat hari lalu tetap utuh (laporan kemarin tetap mencatat ❌/⏳). Menghapus salinan lanjutan tidak membuatnya muncul lagi. Aman dibuka dari banyak perangkat (tidak dobel). Tidak perlu update Code.gs.
+
 ### v35
 - Kolom **Catatan Hari Ini** dan **Challenge / Pembelajaran** punya tombol ⤢ di pojok kanan atas untuk diperbesar (menyesuaikan isi, maks 70% layar) dan ⤡ untuk dikecilkan.
 
