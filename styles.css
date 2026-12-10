@@ -2116,3 +2116,8 @@ body.cv-open { overflow:hidden; }
 @supports (-moz-appearance: none) {
   * { scrollbar-width: thin; scrollbar-color: rgba(127,127,127,.5) transparent; }
 }
+
+/* ===== v44 Shop (asset digital non-custom) ===== */
+.market-shop-title { margin:12px 0 6px; font-size:.82rem; font-weight:700; opacity:.9; padding-top:10px; border-top:1px dashed rgba(127,127,127,.4); }
+.side-mk-shop { opacity:.9; }
+.cfg-check { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:.88rem; }

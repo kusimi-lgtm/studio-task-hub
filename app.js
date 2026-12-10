@@ -123,6 +123,9 @@ const MARKET_TYPES = {
   },
 };
 
+/* Shop: penjualan asset digital siap pakai (non-custom), diaktifkan per market */
+const SHOP_FIELDS = [['shopSold', 'Terjual Hari Ini'], ['shopEarnToday', 'Earn Today ($)'], ['shopEarnMonth', 'Earn Bulan Ini ($)']];
+
 const MARKET_COLOR_PRESETS = ['#8b85ff', '#f4a261', '#5cc8a1', '#f27d8c', '#5aa9e6', '#e9c46a', '#b07cd8', '#9aa3b5'];
 
 function getDefaultMarket() {
@@ -1605,7 +1608,7 @@ function renderDailySide() {
           return `<div class="side-mk" style="--market-color:${escapeHTML(mk.color || '#8b85ff')}">
             <span class="side-mk-name">${escapeHTML(mk.name)}</span>
             <span class="side-mk-nums">🛒 ${Number(v.newOrder || 0)} · ${formatMoney(v.earnToday)} / ${formatMoney(v.earnMonth)}</span>
-          </div>`;
+          </div>${mk.shop ? `<div class="side-mk side-mk-shop" style="--market-color:${escapeHTML(mk.color || '#8b85ff')}"><span class="side-mk-name">🛍️ Shop</span><span class="side-mk-nums">${Number(v.shopSold || 0)} terjual · ${formatMoney(v.shopEarnToday)} / ${formatMoney(v.shopEarnMonth)}</span></div>` : ''}`;
         })
         .join('') + '<div class="side-status">🛒 new order · earn hari ini / bulan ini</div>'
     : '<div class="side-status">Belum ada market.</div>';
@@ -2055,7 +2058,8 @@ function incomeActual(tg) {
   return ids.reduce((sum, id) => {
     const suffix = `|${id}`;
     const keys = Object.keys(mbd).filter((k) => k.endsWith(suffix) && k.slice(0, 7) === month).sort();
-    return sum + (keys.length ? Number(mbd[keys[keys.length - 1]].earnMonth || 0) : 0);
+    const last = keys.length ? mbd[keys[keys.length - 1]] : null;
+    return sum + (last ? Number(last.earnMonth || 0) + Number(last.shopEarnMonth || 0) : 0);
   }, 0);
 }
 
@@ -2414,9 +2418,10 @@ function renderWeeklyTasks() {
    Market (VGen & Etsy) & Daily Notes/Challenge
    ========================================================================== */
 
-function emptyMarketData(type) {
+function emptyMarketData(type, mk) {
   const obj = {};
   (MARKET_TYPES[type] || MARKET_TYPES.toko).fields.forEach(([key]) => { obj[key] = 0; });
+  if (mk && mk.shop) SHOP_FIELDS.forEach(([key]) => { obj[key] = 0; });
   return obj;
 }
 
@@ -2453,11 +2458,11 @@ function getMarketForDate(dateISO) {
         .sort();
       const lastKey = earlier.length ? earlier[earlier.length - 1] : null;
       const last = lastKey ? mbd[lastKey] : null;
-      values = last ? { ...last, earnToday: 0 } : {};
+      values = last ? { ...last, earnToday: 0, shopSold: 0, shopEarnToday: 0 } : {};
       // Ganti bulan → Earn Bulan Ini mulai dari 0 lagi
-      if (last && lastKey.slice(0, 7) !== dateISO.slice(0, 7)) values.earnMonth = 0;
+      if (last && lastKey.slice(0, 7) !== dateISO.slice(0, 7)) { values.earnMonth = 0; values.shopEarnMonth = 0; }
     }
-    result[mk.id] = { ...emptyMarketData(mk.type), ...values };
+    result[mk.id] = { ...emptyMarketData(mk.type, mk), ...values };
   });
   return result;
 }
@@ -2471,11 +2476,11 @@ function getNotesForDate(dateISO) {
 }
 
 function getPanoramaTotal(data) {
-  return getMarkets().reduce((sum, mk) => sum + Number((data[mk.id] || {}).earnMonth || 0), 0);
+  return getMarkets().reduce((sum, mk) => sum + Number((data[mk.id] || {}).earnMonth || 0) + Number((data[mk.id] || {}).shopEarnMonth || 0), 0);
 }
 
 /** Earn bulan ini sebelum tanggal ini (entri terakhir di bulan yang sama), untuk hitung otomatis */
-function earnMonthBase(marketId, dateISO) {
+function earnMonthBase(marketId, dateISO, field = 'earnMonth') {
   const mbd = appState.marketByDate || {};
   const suffix = `|${marketId}`;
   const month = dateISO.slice(0, 7);
@@ -2483,7 +2488,7 @@ function earnMonthBase(marketId, dateISO) {
     .filter((k) => k.endsWith(suffix) && k.slice(0, 7) === month && k.slice(0, -suffix.length) < dateISO)
     .sort();
   if (!earlier.length) return 0;
-  return Number(mbd[earlier[earlier.length - 1]].earnMonth || 0);
+  return Number(mbd[earlier[earlier.length - 1]][field] || 0);
 }
 
 function formatMoney(n) {
@@ -2492,7 +2497,7 @@ function formatMoney(n) {
 
 function updatePanoramaTotalDisplay() {
   let total = 0;
-  document.querySelectorAll('#market-cards-container input[data-field="earnMonth"]').forEach((inp) => {
+  document.querySelectorAll('#market-cards-container input[data-field="earnMonth"], #market-cards-container input[data-field="shopEarnMonth"]').forEach((inp) => {
     total += Number(inp.value || 0);
   });
   document.getElementById('panorama-total-display').textContent = formatMoney(total);
@@ -2515,7 +2520,16 @@ function marketCardHTML(mk, values, editable) {
             <input type="number" min="0" ${key.startsWith('earn') ? 'step="0.01"' : ''} class="input"
               data-market="${mk.id}" data-field="${key}" value="${values[key] ?? 0}" ${editable ? '' : 'disabled'} />
           </div>`).join('')}
-      </div>`;
+      </div>
+      ${mk.shop ? `<div class="market-shop-title">🛍️ Shop · asset digital siap pakai</div>
+      <div class="market-fields-grid">
+        ${SHOP_FIELDS.map(([key, label]) => `
+          <div class="form-group">
+            <label class="form-label">${label}</label>
+            <input type="number" min="0" ${/earn/i.test(key) ? 'step="0.01"' : ''} class="input"
+              data-market="${mk.id}" data-field="${key}" value="${values[key] ?? 0}" ${editable ? '' : 'disabled'} />
+          </div>`).join('')}
+      </div>` : ''}`;
 }
 
 function renderMarketAndNotes() {
@@ -2571,20 +2585,22 @@ function renderMarketAndNotes() {
   container.querySelectorAll('input[data-field="earnMonth"]').forEach((inp) => {
     inp.addEventListener('input', updatePanoramaTotalDisplay);
   });
-  // Earn Today → Earn Bulan Ini terisi otomatis (earn bulan ini s/d kemarin + earn hari ini)
-  container.querySelectorAll('input[data-field="earnToday"]').forEach((inp) => {
-    const monthInp = container.querySelector(`input[data-market="${inp.dataset.market}"][data-field="earnMonth"]`);
-    if (!monthInp || inp.disabled) return;
-    const base = earnMonthBase(inp.dataset.market, selectedDate);
-    inp.addEventListener('input', () => {
-      monthInp.value = String(Math.round((base + Number(inp.value || 0)) * 100) / 100);
-      monthInp.classList.add('auto-filled');
-      updatePanoramaTotalDisplay();
+  // Earn Today → Earn Bulan Ini terisi otomatis (earn bulan ini s/d kemarin + earn hari ini); berlaku juga untuk Shop
+  [['earnToday', 'earnMonth', 'Earn Today'], ['shopEarnToday', 'shopEarnMonth', 'Earn Today Shop']].forEach(([todayF, monthF, lbl]) => {
+    container.querySelectorAll(`input[data-field="${todayF}"]`).forEach((inp) => {
+      const monthInp = container.querySelector(`input[data-market="${inp.dataset.market}"][data-field="${monthF}"]`);
+      if (!monthInp || inp.disabled) return;
+      const base = earnMonthBase(inp.dataset.market, selectedDate, monthF);
+      inp.addEventListener('input', () => {
+        monthInp.value = String(Math.round((base + Number(inp.value || 0)) * 100) / 100);
+        monthInp.classList.add('auto-filled');
+        updatePanoramaTotalDisplay();
+      });
+      const hint = document.createElement('div');
+      hint.className = 'auto-hint';
+      hint.textContent = `Otomatis: $${base} (s/d kemarin) + ${lbl}`;
+      monthInp.after(hint);
     });
-    const hint = document.createElement('div');
-    hint.className = 'auto-hint';
-    hint.textContent = `Otomatis: $${base} (s/d kemarin) + Earn Today`;
-    monthInp.after(hint);
   });
   updatePanoramaTotalDisplay();
 
@@ -2598,7 +2614,7 @@ function saveMarket() {
   let saved = 0;
   getMarkets().forEach((mk) => {
     if (!canEditMarket(mk)) return;
-    const values = emptyMarketData(mk.type);
+    const values = emptyMarketData(mk.type, mk);
     document.querySelectorAll(`#market-cards-container input[data-market="${mk.id}"]`).forEach((inp) => {
       values[inp.dataset.field] = Number(inp.value || 0);
     });
@@ -2651,6 +2667,7 @@ function renderMarketConfigList() {
             ${Object.entries(MARKET_TYPES).map(([k, t]) => `<option value="${k}" ${mk.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}
           </select>
         </div>
+        <div class="form-group" style="grid-column: 1 / -1;"><label class="cfg-check"><input type="checkbox" class="cfg-shop" ${mk.shop ? 'checked' : ''} /> 🛍️ Aktifkan Shop (penjualan asset digital siap pakai, non-custom)</label></div>
         <div class="form-group" style="grid-column: 1 / -1;"><label class="form-label">Penanggung jawab</label>
           <select class="select input cfg-owner">
             <option value="">Belum ditugaskan (dikelola Koordinator)</option>
@@ -2670,6 +2687,7 @@ function renderMarketConfigList() {
       mk.url = row.querySelector('.cfg-url').value.trim();
       mk.type = row.querySelector('.cfg-type').value;
       mk.ownerId = row.querySelector('.cfg-owner').value;
+      mk.shop = row.querySelector('.cfg-shop').checked;
       mk.storageUrl = row.querySelector('.cfg-storage').value.trim();
       mk.storageToken = row.querySelector('.cfg-token').value.trim();
     };
@@ -5065,6 +5083,7 @@ function buildMarketBlock(mk, v, monthName) {
   }
   parts.push('📥 ORDER:', ...order.map(([label, val]) => `> ${label}: ${val}`));
   parts.push('', '💵 EARN :', `• Today: $${v.earnToday}`, `• ${monthName}: $${v.earnMonth}`);
+  if (mk.shop) parts.push('', '🛍️ SHOP (asset digital):', `• Terjual hari ini: ${v.shopSold || 0}`, `• Earn today: $${v.shopEarnToday || 0}`, `• ${monthName}: $${v.shopEarnMonth || 0}`);
   return parts.join('\n');
 }
 

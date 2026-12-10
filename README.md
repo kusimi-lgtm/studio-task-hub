@@ -69,6 +69,9 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v44
+- **Shop per market**: aktifkan di Pengaturan Market untuk mencatat penjualan asset digital siap pakai (non-custom): jumlah terjual & pendapatan (hari ini / bulan ini). Earn bulan ini terisi otomatis, ikut total Panorama, sidebar, dan Laporan Discord. Tidak perlu update Code.gs.
+
 ### v43
 - **Daftar Freelance:** menekan Enter (atau Simpan) dengan nama terisi menambahkan freelance dan **form tetap terbuka**, kolom dikosongkan dan fokus kembali ke kolom nama, jadi banyak freelance bisa ditambah beruntun. Tombol Hapus juga tidak menutup form. Simpan dengan kolom kosong menutup form.
 
