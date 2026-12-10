@@ -69,6 +69,9 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v40
+- **Pemindahan server data.** Alamat database bawaan di `config.js` diganti ke server baru (akun Pro). Perangkat yang terakhir memakai server lama otomatis membuang data lokal lamanya saat pertama kali membuka versi ini, lalu meminta masuk lagi dan menarik data dari server baru, sehingga data lama di perangkat tidak menimpa server baru. Tidak ada yang perlu memasukkan URL.
+
 ### v39
 - Tombol **📁 Buka folder Drive** kini selalu terlihat: di bagian Media & file kartu (📁 Folder Drive) dan di form Unggah media, tidak hanya setelah memilih file besar.
 

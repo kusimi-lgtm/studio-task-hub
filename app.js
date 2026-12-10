@@ -8,6 +8,8 @@ const THEME_KEY = 'studio_task_hub_theme_v1';
 const SHEETS_URL_KEY = 'studio_task_hub_sheets_url_v1';
 const VIEW_STYLE_KEY = 'studio_task_hub_view_style_v1';
 const SYNC_SNAPSHOT_KEY = 'studio_task_hub_sync_snapshot_v2';
+const LAST_DB_KEY = 'studio_task_hub_last_db_v1';
+const OLD_DEFAULT_DB = 'https://script.google.com/macros/s/AKfycbwTSe1j72eL9Zg253ztRedLeBYqfTmH7FyIHsRl6YeqKE1FU-tbqUoZYGLju-ji1J0K/exec';
 const LAST_SYNC_KEY = 'studio_task_hub_last_sync_v2';
 
 /* Template lama per role (dipakai hanya untuk memindahkan template yang sudah diubah) */
@@ -3034,6 +3036,7 @@ async function switchTeam(url) {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(LAST_SYNC_KEY);
   saveSnapshot(null);
+  localStorage.setItem(LAST_DB_KEY, getSheetsUrl());
   appState = ensureStateShape(await createEmptyState());
   saveLocalState();
   updateTeamLabel();
@@ -5217,6 +5220,22 @@ async function init() {
   }
   if (dbParam) history.replaceState(null, '', location.pathname);
 
+  // Server data dipindah (alamat bawaan berganti): buang data lokal lama supaya tidak menimpa server baru
+  {
+    const curDb = getSheetsUrl();
+    const ov = localStorage.getItem(SHEETS_URL_KEY);
+    const lastDb = localStorage.getItem(LAST_DB_KEY) ?? (ov !== null ? ov : OLD_DEFAULT_DB);
+    if (curDb && lastDb && lastDb !== curDb && localStorage.getItem(STORAGE_KEY)) {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(LAST_SYNC_KEY);
+      saveSnapshot(null);
+      appState = ensureStateShape(await createEmptyState());
+      saveLocalState();
+      window.__dbMoved = true;
+    }
+    if (curDb) localStorage.setItem(LAST_DB_KEY, curDb);
+  }
+
   const existing = loadLocalState();
   if (existing) {
     appState = existing;
@@ -5228,6 +5247,8 @@ async function init() {
   document.getElementById('login-mode-label').textContent = getSheetsUrl()
     ? '☁️ Tersambung Google Sheets'
     : 'Mode: Lokal';
+
+  if (window.__dbMoved) setTimeout(() => showToast('Data tim dipindahkan ke server baru. Silakan masuk lagi 🔄'), 400);
 
   const sessionRaw = localStorage.getItem(SESSION_KEY);
   if (sessionRaw) {
