@@ -3201,6 +3201,7 @@ function enhancePasswordInputs(root = document) {
 
 function renderAll() {
   updateHeaderUI();
+  checkMentions();
   if (activeTab === 'timeline') renderTimeline();
   renderDailyTasks();
   renderWeeklyTasks();
@@ -3748,7 +3749,7 @@ function wfWireComments(card) {
       <div class="wf-cmt ${m.by === currentUser.id ? 'mine' : ''}">
         <div class="wf-cmt-head"><strong>${escapeHTML(wfPersonName(m.by) || m.by)}</strong><span>${fmt(m.at)}</span>
           ${m.by === currentUser.id || isKoordinator() ? `<button type="button" class="wf-cmt-del" data-id="${escapeHTML(m.id)}" title="Hapus komentar">✕</button>` : ''}</div>
-        <div class="wf-cmt-text">${escapeHTML(m.text)}</div></div>`).join('') : '<p class="section-subtitle">Belum ada komentar.</p>';
+        <div class="wf-cmt-text">${mentionHTML(m.text)}</div></div>`).join('') : '<p class="section-subtitle">Belum ada komentar.</p>';
     list.querySelectorAll('.wf-cmt-del').forEach((b) => b.addEventListener('click', () => {
       appState.wfComments = appState.wfComments.filter((m) => m.id !== b.dataset.id);
       syncToCloudIfConfigured(); draw(); renderWorkflow();
@@ -3758,13 +3759,194 @@ function wfWireComments(card) {
   const post = () => {
     const text = input.value.trim();
     if (!text) return;
-    appState.wfComments.push({ id: uid('cm'), cardId: card.id, by: currentUser.id, at: Date.now(), text });
+    const mentions = parseMentions(text);
+    appState.wfComments.push({ id: uid('cm'), cardId: card.id, by: currentUser.id, at: Date.now(), text, ...(mentions.length ? { mentions } : {}) });
     input.value = '';
+    mentionPopClose();
     syncToCloudIfConfigured(); draw(); renderWorkflow();
   };
   send.addEventListener('click', post);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); post(); } });
+  input.addEventListener('keydown', (e) => {
+    if (mentionPopKey(e, input)) return;
+    if (e.key === 'Enter') { e.preventDefault(); post(); }
+  });
+  input.addEventListener('input', () => mentionPopUpdate(input));
+  input.addEventListener('blur', () => setTimeout(mentionPopClose, 150));
   draw();
+}
+
+/* ==========================================================================
+   v41 — Sebut orang (@) di komentar kartu + notifikasi (lonceng 🔔, toast, notifikasi perangkat)
+   ========================================================================== */
+const MENTION_STORE_KEY = 'studio_task_hub_mentions_v1';
+
+function mentionTokenFor(u) { return String(u.id).toLowerCase(); }
+
+function parseMentions(text) {
+  const found = new Set();
+  const users = appState.users || [];
+  String(text || '').replace(/@([\p{L}\p{N}_.-]+)/gu, (_, w) => {
+    const k = w.toLowerCase().replace(/[.\-]+$/, '');
+    const u = users.find((x) => String(x.id).toLowerCase() === k || String(x.name || '').toLowerCase().replace(/\s+/g, '') === k || String(x.name || '').toLowerCase().split(/\s+/)[0] === k);
+    if (u) found.add(u.id);
+    return _;
+  });
+  return [...found];
+}
+
+function mentionHTML(text) {
+  const users = appState.users || [];
+  return escapeHTML(text).replace(/@([\p{L}\p{N}_.-]+)/gu, (all, w) => {
+    const k = w.toLowerCase();
+    const u = users.find((x) => String(x.id).toLowerCase() === k || String(x.name || '').toLowerCase().replace(/\s+/g, '') === k || String(x.name || '').toLowerCase().split(/\s+/)[0] === k);
+    return u ? `<span class="mention${u.id === (currentUser && currentUser.id) ? ' me' : ''}">@${w}</span>` : all;
+  });
+}
+
+let mentionPop = null;
+function mentionPopClose() { if (mentionPop) { mentionPop.el.remove(); mentionPop = null; } }
+
+function mentionPopUpdate(input) {
+  const upto = input.value.slice(0, input.selectionStart);
+  const m = /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(upto);
+  if (!m) return mentionPopClose();
+  const q = m[2].toLowerCase();
+  const list = (appState.users || []).filter((u) => !q || String(u.id).toLowerCase().startsWith(q) || String(u.name || '').toLowerCase().startsWith(q));
+  if (!list.length) return mentionPopClose();
+  if (!mentionPop) {
+    const el = document.createElement('div');
+    el.className = 'mention-pop';
+    (input.closest('.wf-cmt-new') || input.parentElement).appendChild(el);
+    mentionPop = { el, idx: 0, list: [], start: 0 };
+  }
+  mentionPop.list = list;
+  mentionPop.idx = Math.min(mentionPop.idx, list.length - 1);
+  mentionPop.start = upto.length - m[2].length - 1;
+  mentionPop.el.innerHTML = list.map((u, i) => `<button type="button" class="mention-opt ${i === mentionPop.idx ? 'active' : ''}" data-i="${i}"><strong>${escapeHTML(u.name)}</strong> <span>@${escapeHTML(mentionTokenFor(u))} · ${escapeHTML(roleShortLabel(u.role))}</span></button>`).join('');
+  mentionPop.el.querySelectorAll('.mention-opt').forEach((b) => b.addEventListener('mousedown', (e) => { e.preventDefault(); mentionPick(input, Number(b.dataset.i)); }));
+}
+
+function mentionPick(input, i) {
+  if (!mentionPop) return;
+  const u = mentionPop.list[i];
+  const before = input.value.slice(0, mentionPop.start);
+  const after = input.value.slice(input.selectionStart);
+  const ins = '@' + mentionTokenFor(u) + ' ';
+  input.value = before + ins + after;
+  const pos = (before + ins).length;
+  input.setSelectionRange(pos, pos);
+  mentionPopClose();
+  input.focus();
+}
+
+function mentionPopKey(e, input) {
+  if (!mentionPop) return false;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = mentionPop.list.length;
+    mentionPop.idx = (mentionPop.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    mentionPopUpdate(input);
+    return true;
+  }
+  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); mentionPick(input, mentionPop.idx); return true; }
+  if (e.key === 'Escape') { e.preventDefault(); mentionPopClose(); return true; }
+  return false;
+}
+
+function mentionStoreLoad() {
+  try { return JSON.parse(localStorage.getItem(MENTION_STORE_KEY + '_' + currentUser.id)) || null; } catch { return null; }
+}
+function mentionStoreSave(s) { localStorage.setItem(MENTION_STORE_KEY + '_' + currentUser.id, JSON.stringify(s)); }
+
+function mentionsForMe() {
+  return (appState.wfComments || [])
+    .filter((m) => m.by !== currentUser.id && Array.isArray(m.mentions) && m.mentions.includes(currentUser.id))
+    .sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+
+function osNotify(title, body, tag) {
+  if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag };
+  if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+    navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, opts)).catch(() => { try { new Notification(title, opts); } catch (e) {} });
+  } else { try { new Notification(title, opts); } catch (e) {} }
+}
+
+function checkMentions() {
+  if (!currentUser || !appState) return;
+  const mine = mentionsForMe();
+  let st = mentionStoreLoad();
+  if (!st) { // pertama kali di perangkat ini: sebutan lama dianggap sudah dibaca, tidak diumumkan
+    st = { read: mine.map((m) => m.id), notified: mine.map((m) => m.id) };
+    mentionStoreSave(st);
+  }
+  const fresh = mine.filter((m) => !st.notified.includes(m.id));
+  if (fresh.length) {
+    fresh.forEach((m) => {
+      const card = (appState.wfCards || []).find((c) => c.id === m.cardId);
+      osNotify(`🔔 ${wfPersonName(m.by) || m.by} menyebutmu`, `${card ? card.title + ': ' : ''}${m.text}`, 'mention-' + m.id);
+      st.notified.push(m.id);
+    });
+    mentionStoreSave(st);
+    const m0 = fresh[0];
+    showToast(fresh.length > 1 ? `🔔 ${fresh.length} sebutan baru untukmu` : `🔔 ${wfPersonName(m0.by) || m0.by} menyebutmu di komentar`);
+  }
+  renderBell();
+}
+
+function renderBell() {
+  const btn = document.getElementById('bell-btn');
+  if (!btn || !currentUser) return;
+  const st = mentionStoreLoad() || { read: [] };
+  const unread = mentionsForMe().filter((m) => !st.read.includes(m.id)).length;
+  const c = document.getElementById('bell-count');
+  c.textContent = unread > 9 ? '9+' : String(unread);
+  c.classList.toggle('hidden', unread === 0);
+  btn.classList.toggle('has-unread', unread > 0);
+  if (!document.getElementById('bell-panel').classList.contains('hidden')) drawBellPanel();
+}
+
+function drawBellPanel() {
+  const p = document.getElementById('bell-panel');
+  const st = mentionStoreLoad() || { read: [] };
+  const items = mentionsForMe().slice(0, 30);
+  const fmt = (t) => new Date(t).toLocaleString(uiLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  p.innerHTML = `<div class="bell-head"><strong>🔔 Kamu disebut</strong>${items.some((m) => !st.read.includes(m.id)) ? '<button type="button" id="bell-readall" class="btn btn-ghost btn-sm">Tandai semua dibaca</button>' : ''}</div>` +
+    (items.length ? items.map((m) => {
+      const card = (appState.wfCards || []).find((c) => c.id === m.cardId);
+      return `<button type="button" class="bell-item ${st.read.includes(m.id) ? '' : 'unread'}" data-id="${escapeHTML(m.id)}"><div><strong>${escapeHTML(wfPersonName(m.by) || m.by)}</strong> di <em>${escapeHTML(card ? card.title : 'kartu dihapus')}</em></div><div class="bell-text">${mentionHTML(m.text)}</div><small>${fmt(m.at)}</small></button>`;
+    }).join('') : '<p class="section-subtitle" style="padding:10px 12px">Belum ada yang menyebutmu.</p>');
+  p.querySelector('#bell-readall')?.addEventListener('click', () => {
+    const s = mentionStoreLoad() || { read: [], notified: [] };
+    items.forEach((m) => { if (!s.read.includes(m.id)) s.read.push(m.id); });
+    mentionStoreSave(s); renderBell();
+  });
+  p.querySelectorAll('.bell-item').forEach((b) => b.addEventListener('click', () => {
+    const m = items.find((x) => x.id === b.dataset.id);
+    const s = mentionStoreLoad() || { read: [], notified: [] };
+    if (!s.read.includes(m.id)) s.read.push(m.id);
+    mentionStoreSave(s);
+    p.classList.add('hidden');
+    renderBell();
+    const card = (appState.wfCards || []).find((c) => c.id === m.cardId);
+    if (card) { switchTab('workflow'); openCardModal(card); }
+  }));
+}
+
+function setupBell() {
+  const btn = document.getElementById('bell-btn');
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const p = document.getElementById('bell-panel');
+    p.classList.toggle('hidden');
+    if (!p.classList.contains('hidden')) drawBellPanel();
+  });
+  document.addEventListener('click', (e) => {
+    const p = document.getElementById('bell-panel');
+    if (p && !p.classList.contains('hidden') && !p.contains(e.target)) p.classList.add('hidden');
+  });
 }
 
 function openStageModal(existing = null) {
@@ -5435,6 +5617,7 @@ async function init() {
   document.getElementById('add-weekly-btn').addEventListener('click', () => openWeeklyModal());
   document.getElementById('add-kpi-btn').addEventListener('click', () => openKPIModal());
   setupExpandableTextareas();
+  setupBell();
   document.getElementById('add-target-btn').addEventListener('click', () => openTargetModal());
   document.getElementById('wf-add-card-btn').addEventListener('click', () => openCardModal());
   document.getElementById('wf-add-stage-btn').addEventListener('click', () => openStageModal());

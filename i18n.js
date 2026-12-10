@@ -497,6 +497,12 @@
     '💡 Jika belum selesai, jelaskan kendalanya di kolom': "💡 If it's not finished, explain the obstacle in the",
     'Challenge / Pembelajaran': 'Challenges / Lessons',
     'Task selesai ✅': 'Task done ✅',
+    '🔔 Kamu disebut': '🔔 You were mentioned',
+    'Tandai semua dibaca': 'Mark all as read',
+    'Belum ada yang menyebutmu.': 'Nobody has mentioned you yet.',
+    'Notifikasi — kamu disebut (@) di komentar': 'Notifications — you were mentioned (@) in comments',
+    'kartu dihapus': 'card deleted',
+
     '📎 Media & file': '📎 Media & files',
     '⬆ Unggah media': '⬆ Upload media',
     'Nama file': 'File name',
@@ -533,6 +539,8 @@
 
   /* Pola untuk teks dinamis */
   const P = [
+    [/^🔔 (.+) menyebutmu di komentar$/, '🔔 $1 mentioned you in a comment'],
+    [/^🔔 (\d+) sebutan baru untukmu$/, '🔔 $1 new mentions for you'],
     [/^Lihat (\d+) lainnya$/, 'See $1 more'],
     [/^Sembunyikan$/, 'Hide'],
     [/^(\d+) task belum selesai dilanjutkan ke hari ini ↪$/, '$1 unfinished task(s) carried over to today ↪'],

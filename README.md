@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v41
+- **Sebut orang (@) di komentar kartu workflow.** Ketik `@` lalu pilih nama (panah/Enter/klik), misalnya `@irgi tolong outfit dan hair VTuber ini dipasin ke badan lama`. Nama yang disebut disorot.
+- **Notifikasi untuk yang disebut:** ikon lonceng 🔔 di pojok atas dengan angka belum dibaca, toast saat ada sebutan baru, dan notifikasi perangkat/getar kalau izin notifikasi sudah diaktifkan (Pengaturan). Klik sebutan di lonceng untuk langsung membuka kartunya. Tidak perlu update Code.gs.
+
 ### v40
 - **Pemindahan server data.** Alamat database bawaan di `config.js` diganti ke server baru (akun Pro). Perangkat yang terakhir memakai server lama otomatis membuang data lokal lamanya saat pertama kali membuka versi ini, lalu meminta masuk lagi dan menarik data dari server baru, sehingga data lama di perangkat tidak menimpa server baru. Tidak ada yang perlu memasukkan URL.
 
