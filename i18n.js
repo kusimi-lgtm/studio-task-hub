@@ -497,6 +497,7 @@
     '💡 Jika belum selesai, jelaskan kendalanya di kolom': "💡 If it's not finished, explain the obstacle in the",
     'Challenge / Pembelajaran': 'Challenges / Lessons',
     'Task selesai ✅': 'Task done ✅',
+    '(Enter = tambah, form tetap terbuka)': '(Enter = add, the form stays open)',
     'Tulis komentar…  (Enter kirim · Shift+Enter baris baru)': 'Write a comment…  (Enter to send · Shift+Enter for a new line)',
     '🔔 Kamu disebut': '🔔 You were mentioned',
     'Tandai semua dibaca': 'Mark all as read',

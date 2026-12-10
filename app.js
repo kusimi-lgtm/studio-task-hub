@@ -3982,27 +3982,42 @@ function openStageModal(existing = null) {
 }
 
 function openFreelancerModal() {
-  const rows = (appState.freelancers || []).map((f) => `<div class="wf-fl-row"><span>${escapeHTML(f.name)}</span><button type="button" class="btn btn-ghost btn-sm" data-del="${escapeHTML(f.id)}">Hapus</button></div>`).join('') || '<p class="section-subtitle">Belum ada freelance.</p>';
-  const html = `<div class="form-group"><label class="form-label">Daftar freelance</label><div class="wf-fl-list">${rows}</div></div>
-    <div class="form-group"><label class="form-label">Tambah freelance</label>
-      <input name="name" class="input" placeholder="Nama freelance" /></div>`;
+  const html = `<div class="form-group"><label class="form-label">Daftar freelance</label><div id="wf-fl-list" class="wf-fl-list"></div></div>
+    <div class="form-group"><label class="form-label">Tambah freelance <span class="section-subtitle">(Enter = tambah, form tetap terbuka)</span></label>
+      <input name="name" id="wf-fl-name" class="input" placeholder="Nama freelance" autocomplete="off" /></div>`;
+  // Nama terisi → ditambahkan & form TETAP terbuka untuk nama berikutnya. Kolom kosong + Simpan → menutup.
   openEntityModal('Daftar Freelance', html, (fd) => {
     const name = (fd.get('name') || '').trim();
-    if (name) {
-      appState.freelancers.push({ id: uid('fl'), name });
-      syncToCloudIfConfigured();
-      renderWorkflow();
-      showToast('Freelance ditambahkan');
-    }
-  });
-  document.querySelectorAll('.wf-fl-row [data-del]').forEach((b) => b.addEventListener('click', () => {
-    const id = b.dataset.del;
-    appState.freelancers = appState.freelancers.filter((f) => f.id !== id);
-    appState.wfCards.forEach((c) => { if ((c.workers || []).includes(id)) c.workers = c.workers.filter((w) => w !== id); });
+    if (!name) return true;
+    appState.freelancers.push({ id: uid('fl'), name });
     syncToCloudIfConfigured();
-    b.closest('.wf-fl-row').remove();
     renderWorkflow();
-  }));
+    const input = document.getElementById('wf-fl-name');
+    input.value = '';
+    draw();
+    const list = document.getElementById('wf-fl-list');
+    list.scrollTop = list.scrollHeight;
+    input.focus();
+    showToast(`Freelance "${name}" ditambahkan`);
+    return false;
+  });
+  const list = document.getElementById('wf-fl-list');
+  const draw = () => {
+    const fl = appState.freelancers || [];
+    list.innerHTML = fl.length
+      ? fl.map((f) => `<div class="wf-fl-row"><span>${escapeHTML(f.name)}</span><button type="button" class="btn btn-ghost btn-sm" data-del="${escapeHTML(f.id)}">Hapus</button></div>`).join('')
+      : '<p class="section-subtitle">Belum ada freelance.</p>';
+    list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.del;
+      appState.freelancers = appState.freelancers.filter((f) => f.id !== id);
+      appState.wfCards.forEach((c) => { if ((c.workers || []).includes(id)) c.workers = c.workers.filter((w) => w !== id); });
+      syncToCloudIfConfigured();
+      draw();
+      renderWorkflow();
+    }));
+  };
+  draw();
+  setTimeout(() => document.getElementById('wf-fl-name').focus(), 30);
 }
 
 /* ==========================================================================
@@ -5667,10 +5682,13 @@ async function init() {
   document.getElementById('delete-entity-btn').addEventListener('click', deleteFromEntityModal);
   document.getElementById('entity-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    let keepOpen = false;
     if (editingContext) {
-      editingContext(new FormData(e.target));
+      const ctx = editingContext;
+      keepOpen = ctx(new FormData(e.target)) === false; // callback boleh mengembalikan false → modal tetap terbuka
+      if (keepOpen && editingContext !== ctx) keepOpen = false;
     }
-    closeEntityModal();
+    if (!keepOpen) closeEntityModal();
   });
 
   // Laporan Discord: task, market, order masuk, template (per orang)

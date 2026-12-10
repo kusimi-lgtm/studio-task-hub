@@ -1,9 +1,9 @@
 /* Studio Task Hub — Service Worker
    Strategi "network first": selalu ambil versi terbaru kalau online,
    pakai salinan tersimpan kalau sedang offline. */
-const CACHE = 'studio-task-hub-v42';
+const CACHE = 'studio-task-hub-v43';
 const CORE = [
-  './', './index.html', './styles.css?v=42', './config.js?v=42', './i18n.js?v=42', './app.js?v=42', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=43', './config.js?v=43', './i18n.js?v=43', './app.js?v=43', './manifest.webmanifest',
   './icons/icon-192.png?v=22', './icons/icon-512.png?v=22',
 ];
 

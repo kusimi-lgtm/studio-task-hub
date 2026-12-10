@@ -69,6 +69,9 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v43
+- **Daftar Freelance:** menekan Enter (atau Simpan) dengan nama terisi menambahkan freelance dan **form tetap terbuka**, kolom dikosongkan dan fokus kembali ke kolom nama, jadi banyak freelance bisa ditambah beruntun. Tombol Hapus juga tidak menutup form. Simpan dengan kolom kosong menutup form.
+
 ### v42
 - **Komentar multi-baris:** Enter = kirim, **Shift+Enter = baris baru** tanpa mengirim. Kolom komentar membesar mengikuti isi (maks. beberapa baris). Di layar sentuh, Enter = baris baru dan pengiriman lewat tombol Kirim. Daftar `* poin` tetap lanjut otomatis.
 - **Scrollbar baru** untuk seluruh aplikasi: tipis, membulat, tanpa tombol panah, dan menyatu dengan tema (terang/gelap).
