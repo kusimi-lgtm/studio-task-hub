@@ -69,6 +69,10 @@ Setelah URL Google Sheets diisi di `config.js` (bagian 3), semua perangkat otoma
 
 ## 5. Riwayat Versi
 
+### v42
+- **Komentar multi-baris:** Enter = kirim, **Shift+Enter = baris baru** tanpa mengirim. Kolom komentar membesar mengikuti isi (maks. beberapa baris). Di layar sentuh, Enter = baris baru dan pengiriman lewat tombol Kirim. Daftar `* poin` tetap lanjut otomatis.
+- **Scrollbar baru** untuk seluruh aplikasi: tipis, membulat, tanpa tombol panah, dan menyatu dengan tema (terang/gelap).
+
 ### v41
 - **Sebut orang (@) di komentar kartu workflow.** Ketik `@` lalu pilih nama (panah/Enter/klik), misalnya `@irgi tolong outfit dan hair VTuber ini dipasin ke badan lama`. Nama yang disebut disorot.
 - **Notifikasi untuk yang disebut:** ikon lonceng 🔔 di pojok atas dengan angka belum dibaca, toast saat ada sebutan baru, dan notifikasi perangkat/getar kalau izin notifikasi sudah diaktifkan (Pengaturan). Klik sebutan di lonceng untuk langsung membuka kartunya. Tidak perlu update Code.gs.

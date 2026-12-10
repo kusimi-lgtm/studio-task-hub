@@ -3519,7 +3519,7 @@ function openCardModal(existing = null, stageId = '') {
       <div id="wf-folder-msg" class="section-subtitle"></div>
       <div id="wf-files-list" class="wf-files-list"></div></div>
     ${editable ? '' : '<p class="section-subtitle">Kamu tidak terlibat di kartu ini, jadi tidak bisa mengubahnya.</p>'}
-    ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><input id="wf-cmt-input" class="input" placeholder="Tulis komentar…" autocomplete="off" /><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
+    ${existing ? `<div class="form-group wf-comments"><label class="form-label">💬 Komentar (PIC & tim produksi)</label><div id="wf-cmt-list" class="wf-cmt-list"></div><div class="wf-cmt-new"><textarea id="wf-cmt-input" class="input wf-cmt-ta" rows="1" placeholder="Tulis komentar…  (Enter kirim · Shift+Enter baris baru)" autocomplete="off"></textarea><button type="button" id="wf-cmt-send" class="btn btn-primary btn-sm">Kirim</button></div></div>` : ''}`;
   openEntityModal(existing ? 'Edit Kartu' : 'Tambah Kartu', html, (fd) => {
     if (!editable) return;
     const data = {
@@ -3737,6 +3737,11 @@ function openUploadForm(card, onDone) {
   setTimeout(() => $('up-name').focus(), 30);
 }
 
+function cmtFit(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight + 2, 140) + 'px';
+}
+
 function wfWireComments(card) {
   const list = document.getElementById('wf-cmt-list');
   const input = document.getElementById('wf-cmt-input');
@@ -3762,15 +3767,18 @@ function wfWireComments(card) {
     const mentions = parseMentions(text);
     appState.wfComments.push({ id: uid('cm'), cardId: card.id, by: currentUser.id, at: Date.now(), text, ...(mentions.length ? { mentions } : {}) });
     input.value = '';
+    cmtFit(input);
     mentionPopClose();
     syncToCloudIfConfigured(); draw(); renderWorkflow();
   };
   send.addEventListener('click', post);
+  const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   input.addEventListener('keydown', (e) => {
     if (mentionPopKey(e, input)) return;
-    if (e.key === 'Enter') { e.preventDefault(); post(); }
+    // Enter = kirim; Shift+Enter = baris baru (di layar sentuh, Enter = baris baru, kirim lewat tombol)
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); post(); }
   });
-  input.addEventListener('input', () => mentionPopUpdate(input));
+  input.addEventListener('input', () => { cmtFit(input); mentionPopUpdate(input); });
   input.addEventListener('blur', () => setTimeout(mentionPopClose, 150));
   draw();
 }
